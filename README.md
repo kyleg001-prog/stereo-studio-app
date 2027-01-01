@@ -2,7 +2,7 @@
 
 A Windows desktop app for turning a 2D movie into a stereoscopic MKV, M2TS or MP4. The native WPF interface drives an isolated Python worker. The desktop app runs locally.
 
-**Background-assisted hair mask** is optional under **Stage settings → Foreground & gaps**. It defaults to off and works independently of depth refinement. After camera alignment, nearby frames from the same shot are checked for a clear view of the background. Fine strands around the crown, sides and lower hairline are added only where the background and motion agree. Existing opaque areas are preserved. The normal mask remains in place where there is little contrast, no clear background or unreliable motion. This adds render time and selects separate checkpoints.
+After camera alignment, nearby frames from the same shot are checked for a clear view of the background. Fine strands around the crown, sides and lower hairline are added only where the background and motion agree. Existing opaque areas are preserved. The normal mask remains in place where there is little contrast, no clear background or unreliable motion. This adds render time and selects separate checkpoints.
 
 ## Start here
 
