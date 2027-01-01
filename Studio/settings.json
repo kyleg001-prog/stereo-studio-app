@@ -1,0 +1,491 @@
+[
+  {
+    "name": "Color & scene cuts",
+    "step": "scan",
+    "settings": [
+      {
+        "key": "hdr_to_sdr",
+        "integer": true,
+        "value": 0,
+        "minimum": 0,
+        "maximum": 1,
+        "step": 1,
+        "tip": "Preserve HDR10 on compatible BT.2020 PQ sources using 10-bit HEVC for SBS or Top and Bottom. Convert to SDR enables tone mapping."
+      },
+      {
+        "key": "tone_method",
+        "integer": true,
+        "value": 0,
+        "minimum": 0,
+        "maximum": 4,
+        "step": 1,
+        "tip": "For PQ and HLG. BT.2390 uses the tuned grade. BT.2446 Method A maps 1,000 nits to 100 nits. Brighter adds a one-stop lift with soft highlights."
+      },
+      {
+        "key": "bt_source",
+        "integer": true,
+        "value": 0,
+        "minimum": 0,
+        "maximum": 4,
+        "step": 1,
+        "tip": "Auto uses the mastering peak, then MaxCLL, then 1,000 nits. HLG defaults to 1,000 nits."
+      },
+      {
+        "key": "bt_display",
+        "integer": true,
+        "value": 1,
+        "minimum": 0,
+        "maximum": 1,
+        "step": 1,
+        "tip": "Display 2.4 brightens shadows relative to the original BT.709 encoding."
+      },
+      {
+        "key": "bt_target",
+        "integer": true,
+        "value": 100,
+        "minimum": 80,
+        "maximum": 300,
+        "step": 5,
+        "tip": "SDR reference white ceiling in nits. Start at 100. This does not change the TV backlight."
+      },
+      {
+        "key": "bt_input_ev",
+        "integer": false,
+        "value": -0.4,
+        "minimum": -2,
+        "maximum": 2,
+        "step": 0.05,
+        "tip": "Adjust HDR light before highlight compression. The regular Exposure control acts after mapping."
+      },
+      {
+        "key": "bt_saturation",
+        "integer": false,
+        "value": 0.9,
+        "minimum": 0,
+        "maximum": 2,
+        "step": 0.01,
+        "tip": "Adjust color after BT.2390 mapping. Use 1 for unchanged color."
+      },
+      {
+        "key": "rh_y19",
+        "integer": false,
+        "value": 26,
+        "minimum": 16,
+        "maximum": 235,
+        "step": 0.01,
+        "tip": "Output luma for input level 19."
+      },
+      {
+        "key": "rh_y24",
+        "integer": false,
+        "value": 40,
+        "minimum": 16,
+        "maximum": 235,
+        "step": 0.01,
+        "tip": "Output luma for input level 24."
+      },
+      {
+        "key": "rh_y33",
+        "integer": false,
+        "value": 52,
+        "minimum": 16,
+        "maximum": 235,
+        "step": 0.01,
+        "tip": "Output luma for input level 33."
+      },
+      {
+        "key": "rh_y50",
+        "integer": false,
+        "value": 66,
+        "minimum": 16,
+        "maximum": 235,
+        "step": 0.01,
+        "tip": "Output luma for input level 50."
+      },
+      {
+        "key": "rh_y70",
+        "integer": false,
+        "value": 83,
+        "minimum": 16,
+        "maximum": 235,
+        "step": 0.01,
+        "tip": "Output luma for input level 70."
+      },
+      {
+        "key": "rh_y85",
+        "integer": false,
+        "value": 95,
+        "minimum": 16,
+        "maximum": 235,
+        "step": 0.01,
+        "tip": "Output luma for input level 85."
+      },
+      {
+        "key": "rh_y104",
+        "integer": false,
+        "value": 112,
+        "minimum": 16,
+        "maximum": 235,
+        "step": 0.01,
+        "tip": "Output luma for input level 104."
+      },
+      {
+        "key": "rh_y122",
+        "integer": false,
+        "value": 129,
+        "minimum": 16,
+        "maximum": 235,
+        "step": 0.01,
+        "tip": "Output luma for input level 122."
+      },
+      {
+        "key": "rh_y139",
+        "integer": false,
+        "value": 150,
+        "minimum": 16,
+        "maximum": 235,
+        "step": 0.01,
+        "tip": "Output luma for input level 139."
+      },
+      {
+        "key": "rh_y151",
+        "integer": false,
+        "value": 170,
+        "minimum": 16,
+        "maximum": 235,
+        "step": 0.01,
+        "tip": "Output luma for input level 151."
+      },
+      {
+        "key": "rh_y164",
+        "integer": false,
+        "value": 192,
+        "minimum": 16,
+        "maximum": 235,
+        "step": 0.01,
+        "tip": "Output luma for input level 164."
+      },
+      {
+        "key": "rh_y181",
+        "integer": false,
+        "value": 216,
+        "minimum": 16,
+        "maximum": 235,
+        "step": 0.01,
+        "tip": "Output luma for input level 181."
+      },
+      {
+        "key": "rh_y204",
+        "integer": false,
+        "value": 230,
+        "minimum": 16,
+        "maximum": 235,
+        "step": 0.01,
+        "tip": "Output luma for input level 204."
+      },
+      {
+        "key": "rh_saturation",
+        "integer": false,
+        "value": 0.865,
+        "minimum": 0,
+        "maximum": 2,
+        "step": 0.001,
+        "tip": "Adjust color after Reinhard mapping. Use 1 for unchanged color or 0 for grayscale."
+      },
+      {
+        "key": "exposure_ev",
+        "integer": false,
+        "value": 0,
+        "minimum": -2,
+        "maximum": 2,
+        "step": 0.05,
+        "tip": "Adjust overall brightness in approximate stops."
+      },
+      {
+        "key": "contrast",
+        "integer": false,
+        "value": 1,
+        "minimum": 0.5,
+        "maximum": 1.5,
+        "step": 0.01,
+        "tip": "Expand or compress the difference between light and dark around 40% gray."
+      },
+      {
+        "key": "saturation",
+        "integer": false,
+        "value": 1,
+        "minimum": 0,
+        "maximum": 2,
+        "step": 0.01,
+        "tip": "Scale the color strength. Zero gives grayscale."
+      },
+      {
+        "key": "gamma",
+        "integer": false,
+        "value": 1,
+        "minimum": 0.5,
+        "maximum": 2,
+        "step": 0.01,
+        "tip": "Values above 1 brighten midtones."
+      },
+      {
+        "key": "highlight_compression",
+        "integer": false,
+        "value": 0,
+        "minimum": 0,
+        "maximum": 1,
+        "step": 0.01,
+        "tip": "Soften bright whites. Increase to begin the roll-off earlier."
+      },
+      {
+        "key": "cut_sensitivity",
+        "integer": false,
+        "value": 1.0,
+        "minimum": 0.5,
+        "maximum": 2.0,
+        "step": 0.05,
+        "tip": "Higher values detect more transitions. Eight frames minimum per shot."
+      }
+    ]
+  },
+  {
+    "name": "Face tracking",
+    "step": "faces",
+    "settings": [
+      {
+        "key": "face_interval",
+        "integer": true,
+        "value": 5,
+        "minimum": 1,
+        "maximum": 12,
+        "step": 1,
+        "tip": "Frames between detection attempts."
+      },
+      {
+        "key": "face_neighbors",
+        "integer": true,
+        "value": 5,
+        "minimum": 2,
+        "maximum": 10,
+        "step": 1,
+        "tip": "Higher values reject more weak detections."
+      }
+    ]
+  },
+  {
+    "name": "Depth & convergence",
+    "step": "depth",
+    "settings": [
+      {
+        "key": "near_px",
+        "integer": false,
+        "value": 12.0,
+        "minimum": 5.0,
+        "maximum": 18.0,
+        "step": 0.5,
+        "tip": "Maximum foreground separation in displayed 1080p pixels, both eyes combined."
+      },
+      {
+        "key": "far_px",
+        "integer": false,
+        "value": 22.0,
+        "minimum": 6.0,
+        "maximum": 30.0,
+        "step": 0.5,
+        "tip": "Maximum separation behind the screen in displayed 1080p pixels."
+      },
+      {
+        "key": "face_px",
+        "integer": false,
+        "value": 2.5,
+        "minimum": 0.0,
+        "maximum": 4.0,
+        "step": 0.25,
+        "tip": "Target foreground separation for the tracked subject."
+      },
+      {
+        "key": "temporal_weight",
+        "integer": false,
+        "value": 0.84,
+        "minimum": 0.0,
+        "maximum": 0.96,
+        "step": 0.01,
+        "tip": "Weight for motion-aligned neighboring depth. Reduce if motion leaves trails."
+      },
+      {
+        "key": "convergence_smoothing",
+        "integer": true,
+        "value": 9,
+        "minimum": 1,
+        "maximum": 30,
+        "step": 1,
+        "tip": "Smoothing sigma in frames for the subject depth anchor."
+      },
+      {
+        "key": "v10_depth",
+        "integer": true,
+        "value": 0,
+        "minimum": 0,
+        "maximum": 1,
+        "step": 1,
+        "tip": "Refines depth along foreground edges and in blue skies, and smooths changes between frames. This adds render time. The sliders above always apply."
+      }
+    ]
+  },
+  {
+    "name": "Foreground & gaps",
+    "step": "prepare",
+    "settings": [
+      {
+        "key": "min_depth_gap",
+        "integer": false,
+        "value": 0.065,
+        "minimum": 0.01,
+        "maximum": 0.2,
+        "step": 0.005,
+        "tip": "Normalized foreground/background depth gap needed for edge correction."
+      },
+      {
+        "key": "mask_threshold",
+        "integer": false,
+        "value": 0.06,
+        "minimum": 0.01,
+        "maximum": 0.3,
+        "step": 0.01,
+        "tip": "Lower values mark a wider range of potential occlusions."
+      },
+      {
+        "key": "hair_assist",
+        "integer": true,
+        "value": 0,
+        "minimum": 0,
+        "maximum": 1,
+        "step": 1,
+        "tip": "Use nearby frames to recover fine strands around the crown, sides and lower hairline. Adds render time. Works independently of depth refinement."
+      }
+    ]
+  },
+  {
+    "name": "Camera alignment",
+    "step": "align",
+    "settings": [
+      {
+        "key": "features",
+        "integer": true,
+        "value": 500,
+        "minimum": 100,
+        "maximum": 1500,
+        "step": 1,
+        "tip": "Maximum tracking points per frame."
+      },
+      {
+        "key": "ransac_px",
+        "integer": false,
+        "value": 1.25,
+        "minimum": 0.25,
+        "maximum": 3.0,
+        "step": 0.05,
+        "tip": "Reprojection tolerance at 960 by 540."
+      }
+    ]
+  },
+  {
+    "name": "Recover real pixels",
+    "step": "recover",
+    "settings": [
+      {
+        "key": "search_frames",
+        "integer": true,
+        "value": 76,
+        "minimum": 2,
+        "maximum": 76,
+        "step": 1,
+        "tip": "Check both directions within this many frames at the V9 sample offsets."
+      },
+      {
+        "key": "color_tolerance",
+        "integer": true,
+        "value": 33,
+        "minimum": 5,
+        "maximum": 80,
+        "step": 1,
+        "tip": "Maximum summed RGB error for two candidate pixels."
+      },
+      {
+        "key": "motion_error",
+        "integer": false,
+        "value": 2.5,
+        "minimum": 0.25,
+        "maximum": 8.0,
+        "step": 0.25,
+        "tip": "Reject motion paths with larger cumulative squared residuals."
+      }
+    ]
+  },
+  {
+    "name": "ProPainter fill",
+    "step": "paint",
+    "settings": [
+      {
+        "key": "raft_iterations",
+        "integer": true,
+        "value": 20,
+        "minimum": 8,
+        "maximum": 30,
+        "step": 1,
+        "tip": "RAFT refinement iterations. V9 Fast uses 20. Fewer may reduce quality."
+      }
+    ]
+  },
+  {
+    "name": "Stereo & encoding",
+    "step": "encode",
+    "settings": [
+      {
+        "key": "edge_refinement",
+        "integer": false,
+        "value": 0.6,
+        "minimum": 0.0,
+        "maximum": 1.0,
+        "step": 0.05,
+        "tip": "How strongly luminance edges guide final depth."
+      },
+      {
+        "key": "spill_reduction",
+        "integer": false,
+        "value": 0.83,
+        "minimum": 0.0,
+        "maximum": 1.0,
+        "step": 0.01,
+        "tip": "Color bleed correction on partially transparent foreground edges."
+      },
+      {
+        "key": "repair_blend",
+        "integer": false,
+        "value": 1.0,
+        "minimum": 0.0,
+        "maximum": 1.0,
+        "step": 0.05,
+        "tip": "Contribution of reconstructed background within the repair mask."
+      },
+      {
+        "key": "quality",
+        "integer": true,
+        "value": 14,
+        "minimum": 10,
+        "maximum": 28,
+        "step": 1,
+        "tip": "NVENC CQ. Lower values target higher quality."
+      },
+      {
+        "key": "target_mbps",
+        "integer": true,
+        "value": 14,
+        "minimum": 5,
+        "maximum": 30,
+        "step": 1,
+        "tip": "1080p Half-SBS, Half-TAB and anaglyph use the preset bitrate with 1 Mbps of peak headroom. Full 1080p and 4K formats double the target and allow 4 Mbps of headroom. The slider shows the effective target."
+      }
+    ]
+  }
+]

@@ -1,0 +1,159 @@
+Stereo Studio   |   Windows x64
+
+Background-assisted hair mask is at the bottom of Stage settings > Foreground & gaps. It is off by default. It uses aligned frames from the same shot to find fine strands along exposed hair edges. It runs after camera alignment, before background recovery. Existing presets keep it off unless you explicitly enable it. Depth refinement is independent.
+
+Depth refinement is at the bottom of Stage settings > Depth & convergence. It is off by default. The sliders above it always apply. Enable it to adjust blue sky depth, foreground edges and motion smoothing at the cost of extra render time. Leave it off to resume existing V9 Fast jobs.
+
+ALREADY HAVE A V9 WORKER?
+
+Open System, choose the folder containing venv, models and ProPainter, then click Check dependencies. The app discovers a sibling work or runtime folder automatically. Use a trusted runtime on the local machine. The application executes its Python interpreter directly.
+
+When upgrading, keep your existing runtime and saved presets. Extract or build the new desktop files together in a clean folder. Select the existing runtime in System. No server, plug-ins or workflow files are needed.
+
+AUTOMATIC SETUP
+
+Use 64-bit Windows with .NET Framework 4.8 and an NVIDIA GPU with a CUDA 12.8 compatible driver. Allow several GB of downloads and space for the package cache, installed models and working files. A full movie batch can require about 80 GiB for SDR or 125 GiB for HDR10 in addition to setup and output storage.
+
+1. Open System. For a fresh installation choose a short, empty local folder where you have write access. Keep your existing engine in a separate folder. Check dependencies inspects a trusted engine without starting installation.
+2. Review the project terms linked in the manual instructions below. DA3 Large and ProPainter have noncommercial restrictions. Choose Auto-install dependencies and confirm the location and downloads.
+3. Follow the progress in System. Studio uses a pinned copy of uv to install private Python 3.11.18, PyTorch for CUDA 12.8, torchvision and the media and depth packages. It downloads pinned StereoGraft and ProPainter sources and checks the source archives and model files against SHA-256 digests. Setup leaves the system Python, PATH and NVIDIA driver unchanged.
+4. To interrupt, select Stop setup and wait for the active step to finish. Rerun Auto-install dependencies in the same folder to reuse the cache, verified files and resumable downloads. A checksum mismatch blocks installation of that file. Restore your original folder selection to switch back to another working engine.
+5. Studio runs Check dependencies when setup finishes. Try a short preview. Include H.264 MVC and MV-HEVC tools is checked by default. Clear it to skip these tools. To add them later, select a working engine, wait for the check to finish, then use Auto-install dependencies with that box checked. Existing packages, models and tools are preserved.
+
+MANUAL WINDOWS INSTALLATION
+
+1. Use 64-bit Windows, .NET Framework 4.8, Python 3.11 x64 with the Python launcher, Git for Windows, and an NVIDIA GPU with a CUDA 12.8 compatible driver. The default encoder also requires H.264 NVENC. Reserve about 80 GiB of working space for SDR or 125 GiB for HDR10, plus room for saved video segments and the final video. Use a short, writable installation path.
+
+2. Keep Stereo Studio.exe, Studio and renderer together in one directory. When building from source, run .\Studio\Build.ps1 in Windows PowerShell from the project root. Leave Studio\settings.json beside Studio\bridge.py. These files define the stage controls and validate their values.
+
+3. In PowerShell from the directory containing Stereo Studio.exe, run each line separately. Stop if any command fails. These commands install third-party software and require internet access.
+
+py -3.11 -m venv .\runtime\venv
+$python = ".\runtime\venv\Scripts\python.exe"
+& $python -m pip install --upgrade pip setuptools wheel
+& $python -m pip install torch==2.9.1 torchvision==0.24.1 --index-url https://download.pytorch.org/whl/cu128
+& $python -m pip install -r .\renderer\worker-requirements.txt
+& $python -m pip install --no-deps depth-anything-3==0.1.1
+& $python .\renderer\engine\lazy_export.py
+git clone https://github.com/IsraelBenDavid/StereoGraft.git .\runtime\StereoGraft
+git -C .\runtime\StereoGraft checkout 197dd025b4060bee76f87a99ec5d739fc3c3d65b
+& $python -m pip install --no-deps .\runtime\StereoGraft
+git clone https://github.com/sczhou/ProPainter.git .\runtime\ProPainter
+
+The lazy_export step backs up and modifies the worker's Depth Anything 3 v0.1.1 api.py to defer an optional geometry export import. It does not change the installed system Python. V9 uses the depth helpers from StereoGraft. It needs no Wan or LTX diffusion weights.
+
+4. Review the upstream terms before use. DA3 Large and ProPainter have noncommercial restrictions. Download actual model files from the original publishers, then place them at these paths relative to the application.
+
+https://huggingface.co/depth-anything/DA3-LARGE/tree/main
+  runtime\models\da3\config.json
+  runtime\models\da3\model.safetensors
+
+https://github.com/PeterL1n/RobustVideoMatting/releases/tag/v1.0.0
+  runtime\models\rvm_resnet50_fp32.torchscript
+
+https://github.com/sczhou/ProPainter/releases/tag/v0.1.0
+  runtime\models\propainter\ProPainter.pth
+  runtime\models\propainter\raft-things.pth
+  runtime\models\propainter\recurrent_flow_completion.pth
+
+5. Launch Stereo Studio and check System. The check inspects package imports, expected file sizes, CUDA availability, FFmpeg's encoder list and free space. It does not run model inference or verify the NVIDIA encoder in use. Run a 10-second preview to confirm those paths.
+
+OPTIONAL MULTIVIEW TOOLS
+
+SBS and Top and Bottom need only the standard runtime. SVAF 2ES uses the included FFmpeg with libx264. Auto-install dependencies places these Windows x64 tools in the selected engine's stereo_tools folder. Both encoders come from renderer/multiview-encoders.zip, which includes the corresponding source archives, GPLv2 license and BUILD.txt. Keep that archive with the encoders. The installer downloads tsMuxeR and edge264mvc from their GitHub releases (about 2.4 MB). SHA-256 checks protect the downloads and the files extracted for installation. The tools occupy about 19 MB plus the download cache.
+
+For manual setup, place the following files in stereo_tools. The System check lists missing files. Review upstream terms before use or redistribution.
+
+H.264 MVC
+  x264-mvc.exe    Build the x264 MVC fork at commit 769f98e570314840e2dd173b32dbf3e80a105220 with 8-bit input and the CLI. Rename x264.exe to x264-mvc.exe.
+                  https://github.com/blenheimears/x264-mvc
+  tsMuxeR.exe     2.7.0 win64 console edition
+                  https://github.com/justdan96/tsMuxer/releases/tag/2.7.0
+  edge264mvc.2.dll    Windows x86_64 version 2026.12.22 for dual-eye validation
+                  https://github.com/jens-duttke/edge264-mvc/releases/tag/v2026.12.22
+
+MV-HEVC
+  x265-mv.exe     Build x265 4.2 from source with ENABLE_MULTIVIEW=ON, ENABLE_SHARED=OFF and an 8-bit CLI. Rename x265.exe to x265-mv.exe. Confirm --multiview-config appears in --fullhelp.
+                  https://download.videolan.org/pub/videolan/x265/
+
+USING THE APP
+
+Drag a video onto Convert or use Browse. Choose an existing output folder. Select Preview clip and set a start time and duration, or select Full video. Chapters are omitted. V9 accepts progressive constant-rate video at 23.976, 24, 25, 29.97 and 30 fps. It pads other aspect ratios to 16:9. Output is SDR with the left eye first.
+
+Output filename follows the source name and selected 3D type. For example, a full SBS conversion of video.mkv becomes video[SBS 3D].mkv. Top and Bottom uses [TAB 3D]. MVC uses [MVC 3D].m2ts. Preview names include their start time and length. Type a custom filename to keep multiple versions or choose Auto to restore automatic naming. The extension follows the selected container. Changing the source restores automatic naming. Existing files are protected.
+
+About displays the application version and rendering components. System contains the installer, dependency check and installation guide.
+
+Video encoder appears next to Output filename for SBS, Top and Bottom and anaglyph MKV exports. NVENC (H.264) is the default. Choose x264 (H.264) or x265 (HEVC) for CPU encoding. All three still use CUDA for the stereo render. The CPU encoders use the quality slider as CRF and the displayed bitrate plus peak headroom as a ceiling. Lower CQ or CRF values target higher quality. Compare a short preview on your playback device before a long render. MVC, MV-HEVC and SVAF use their own video encoders.
+
+Under Audio output, choose Copy selected for one source track or Copy all tracks to preserve the original audio streams in source order. Copy modes pass encoded packets through without remixing or re-encoding. The final check verifies the track count, codecs, channel counts and packet timestamps. MKV is recommended for mixed codecs. MP4 accepts only compatible tracks. MVC copying supports 48 kHz AAC, AC-3 and DTS including DTS-HD MA. M2TS packaging uses elementary streams, so track titles and individual timing offsets may change. Clips cut on audio packet boundaries. Allow extra space for multichannel tracks and check playback on the target device. If the container rejects a track, choose MKV, another track or AAC stereo.
+
+Auto remains the default. It copies eligible AAC for packed MKV at the start of the source and otherwise converts the selected track to 48 kHz stereo AAC. AAC stereo forces conversion. Mute omits audio.
+
+Subtitles are off by default. Select an embedded text or Blu-ray PGS track, or click File next to Subtitles to choose a UTF-8 SRT, ASS, SSA or WebVTT (.vtt) file. You can also drop the subtitle file onto Studio with or after the video. External times start at the beginning of the source video, including when rendering a preview. Choose Off to remove captions. Text is restyled as centered white captions with a dark outline. PGS retains its authored positions. Burned-in captions cannot be turned off during playback. Start at Screen (0). Closer gives positive separation and Behind gives negative separation, up to 12 pixels either way at a displayed eye width of 1920. The renderer scales the spacing to the stored eye width and holds it constant across cuts. The apparent distance also depends on screen size and seating position. Select a preview containing dialogue to check the result.
+
+Every slider in Stage settings has an editable number. Click the value to select it, type a number and press Enter or Tab to apply it. Escape cancels. Hover over the field for its range and step size. Invalid entries show the limits on Enter and revert when focus leaves the field. Either a period or a comma works as a decimal separator.
+
+Stage settings > Color & scene cuts lists General color adjustments, HDR output and Scene cuts. Switching HDR methods keeps general color adjustments and cut sensitivity unchanged. Save a preset to keep your settings.
+
+Preserve source HDR is the default for 10-bit or higher BT.2020 PQ input on SBS and Top and Bottom layouts. Studio automatically uses x265 HEVC Main 10 in MKV. The CPU encodes the video and the GPU still renders the views. Static mastering display and content light values are retained when present. They describe the source and are not remeasured after grading. The app previews are SDR. The original source is unchanged.
+
+Select Convert to SDR under HDR output to use the tone mapping controls and your normal encoder choice. HLG, incompatible HDR inputs accepted by the decoder, anaglyph and dedicated multiview formats use SDR output. Dolby Vision input is unsupported. Dynamic HDR metadata is not preserved. Select Convert to SDR to resume an older tone-mapped PQ checkpoint with the same settings.
+
+HDR to SDR tone mapping applies only to HDR videos. Reinhard starts with the former HD 100% curve and a saturation multiplier of 0.865. Drag one of the 13 points vertically or choose an input level and type its output to two decimal places. The slider and arrow keys also adjust the output. Moving a point up brightens that part of the image. The dashed line represents unchanged brightness. Black stays at 16 and white at 235. Each output stays between its neighbors to keep tones in order. Neutral gives a straight line and saturation of 1. Reset curve restores the default points and Reinhard saturation. Neither button changes the general grade or cut sensitivity. Older Reinhard presets import their curve points and saturation. Intermediate blends can differ slightly between points and saturation rounds to three decimals.
+
+General color adjustments apply directly to preserved HDR10 in high precision. SDR exports apply them after any tone mapping. Positive exposure brightens the picture. Gamma above 1 lifts midtones. Highlight compression softens bright whites. General saturation multiplies the active method's saturation, so leave it at 1 to use the method's color unchanged.
+
+Scene cuts controls transition detection for both HDR and SDR. Raise sensitivity to detect more cuts or lower it to reduce false cuts. Color adjustments do not affect cut detection.
+
+Soft knee brightens HDR midtones. BT.2390 starts with automatic peak detection, a 100-nit target, Display 2.4, -0.4 EV before mapping and a separate saturation multiplier of 0.9.
+
+BT.2446 Method A uses a 1,000-nit input and 100-nit output with brightness-dependent color correction. Studio converts the resulting SDR BT.2020 colors to BT.709. BT.2446 Brighter adds a one-stop display lift with a soft roll-off starting at 75% signal. The extra lift is a Studio adjustment. Compare these options on faces and dark scenes.
+
+For HDR10 output, analysis uses a separate SDR image for cuts, face tracking, depth, matting and camera motion. Projection samples the high-precision PQ picture. Background recovery checks matches in SDR, then samples those positions in the original PQ frames. ProPainter uses an 8-bit PQ working image to synthesize missing regions. Directly matched HDR samples are restored after repair. Subtitles use a 203-nit reference white. SDR inputs bypass HDR mapping.
+
+For BT.2390, Auto reads the first frame's mastering peak and falls back to MaxCLL (maximum content light level), then 1,000 nits. Prefer MaxCLL reverses the metadata priority. For HLG, both automatic choices use the 1,000-nit reference display. Fixed 1,000, 4,000 and 10,000-nit overrides are available. The same peak applies throughout the video and across resumed batches. The SDR target (80–300 nits) changes the roll-off, leaving the television's settings untouched. BT.709 uses the original encoding curve. Display 2.4 lifts dark tones using an approximate inverse display response. HDR exposure changes linear light before tone mapping. The regular Exposure slider adjusts the resulting SDR picture.
+
+Convert shows the stored dimensions under the output selectors. Hover over each render quality option for details. Adjust foreground and background separation in Stage settings under Depth & convergence.
+
+The source panel displays video size, frame rate, duration, codecs, bitrate and color transfer. A total bitrate includes all tracks. Check the HDR10 or SDR output indicator before rendering. Confirm brightness and color with a short clip. Dynamic metadata is not applied. For Dolby Vision or missing wide-gamut tags, choose a separate HDR10 or SDR source.
+
+Choose Output type on Convert, then select a resolution. The list changes with the output type. The default is SBS at 1080p Half. Each row lists the frame and stored resolution per eye.
+
+SBS                1080p Half    1920 × 1080      960 × 1080
+SBS                1080p Full    3840 × 1080     1920 × 1080
+SBS                4K Half       3840 × 2160     1920 × 2160
+Top and Bottom     1080p Half    1920 × 1080     1920 × 540
+Top and Bottom     1080p Full    1920 × 2160     1920 × 1080
+Top and Bottom     4K Half       3840 × 2160     3840 × 1080
+
+These use MKV with NVENC, x264 or x265. The 1080p Half modes default to 14 Mbps. The remaining packed modes double the target. Full modes require a player compatible with the unusual frame shape.
+
+H.264 MVC uses 1920 × 1080 per eye at 23.976 or 24 fps, saved as M2TS.
+SVAF 2ES (Experimental) offers 720p and 1080p per eye using two AVC tracks in MP4.
+MV-HEVC (Experimental) offers 1080p and 4K per eye using two HEVC views in MP4. No spatial camera metadata is added.
+Always try a short clip with your intended player.
+
+Multiview formats use dedicated CPU encoders. Audio can use stereo AAC or compatible source tracks. A lower CRF value targets higher quality.
+
+Anaglyph Red/Blue and Anaglyph Red/Cyan each support 1080p and 4K H.264 MKV. Play the file in normal 2D mode. Use the red lens on the left and the matching blue or cyan lens on the right. Each view is converted to grayscale before combining the channels. Batch preview shows the combined Anaglyph frame and both unfiltered eye views.
+
+Choose a 4K output to reveal Render quality. Hover over each option to compare detail, background repair and processing time. The app remembers the last choice. Source dimensions do not switch modes. An HD source limits detail. The 1080p profiles keep HD projection.
+
+- Native 4K is initially selected. It projects at 3840 × 2160 per eye and uses full-resolution tiles for AI repairs.
+- Native 4K Fast retains 3840 × 2160 projection, foreground edges and background recovery from neighboring frames. AI repair uses a 960 × 540 image for remaining gaps, which may soften generated details. Playback settings stay the same.
+- Upscale HD projects at 1920 × 1080 and can resume older upscaled 4K jobs.
+
+Both native modes use smaller batches. Depth and motion analysis use smaller images. Separation settings remain in 1080p-equivalent pixels. Native estimates become available after the first batch. Each mode has separate checkpoints. Resume using the same type, resolution, render quality and settings.
+
+Stage settings holds the eight processing stages. Select a stage, drag a slider or focus it and use the arrow keys. Save a preset to reuse a look. Restore defaults resets all stage controls. If the foreground looks doubled, try a smaller foreground separation. Reduce temporal weight to check for motion trails.
+
+Batch preview samples the middle of the most recently saved batch. Compare shows the source after any color conversion, the depth map and both expanded eyes at that same frame. Lighter depth values are closer. Side by side or Top and bottom shows the packed frame for that batch. Multiview batches display the two projected inputs side by side before encoding. Stages shows the six processing views. Enlarge opens the displayed image. Escape closes it. External batches only supply the encoded pair and individual eyes.
+
+The upper bar tracks the current batch. The lower bar tracks the whole render including joining and verification. Each displays an estimated percentage, time remaining and local finish time for previews and full videos. The first estimate uses the selected render quality and available timings from similar local jobs. It updates with the exact frame count, current processing speed and Native 4K repair tile progress. Estimates vary with scene complexity and exclude USB copying. The app monitors an existing external movie render without controlling it.
+
+Pause waits for a stage boundary. Leave the application open until it reports Paused. Resume appears when the same runtime, source, range, format, encoder, audio, subtitles and stage settings match a saved job. Existing files are protected. Change the filename or select another output directory to keep another copy. Choosing a USB drive as the destination writes the final video there. Nothing is uploaded.
+
+LOCAL DATA
+
+The last settings and file locations are stored under %LOCALAPPDATA%\StereoStudioV9. The chosen runtime's stereo_jobs folder stores per-job checkpoints, log files, intermediate data and preview images. Keep the runtime and source available while converting. Protect these folders as you would your videos.

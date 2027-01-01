@@ -1,0 +1,239 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Stereo Studio" Width="1160" Height="980" MinWidth="950" MinHeight="630" WindowStartupLocation="CenterScreen" Background="#10151D" FontFamily="Segoe UI" FontSize="14" Foreground="#EDF2F9" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+<Window.Resources>
+ <SolidColorBrush x:Key="muted" Color="#A6B5C9"/>
+ <SolidColorBrush x:Key="cyan" Color="#52E0C0"/>
+ <SolidColorBrush x:Key="line" Color="#334254"/>
+ <Style TargetType="Button">
+ <Setter Property="Foreground" Value="#E8F1FC"/><Setter Property="BorderBrush" Value="{StaticResource line}"/><Setter Property="Background" Value="#263343"/><Setter Property="Padding" Value="15,9"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontWeight" Value="SemiBold"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+ <Border Name="outer" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+ <ControlTemplate.Triggers>
+ <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="outer" Property="BorderBrush" Value="#69EBCF"/></Trigger>
+ <Trigger Property="IsPressed" Value="True"><Setter TargetName="outer" Property="Opacity" Value=".68"/></Trigger>
+ <Trigger Property="IsEnabled" Value="False"><Setter TargetName="outer" Property="Opacity" Value=".44"/></Trigger>
+ </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+ <Style TargetType="RadioButton">
+ <Setter Property="Foreground" Value="#B6C4D6"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="16,9"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton"><Border x:Name="pill" CornerRadius="6" Padding="{TemplateBinding Padding}" Background="Transparent"><ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/></Border>
+ <ControlTemplate.Triggers>
+ <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="pill" Property="Background" Value="#253141"/></Trigger>
+ <Trigger Property="IsChecked" Value="True"><Setter TargetName="pill" Property="Background" Value="#1D4142"/><Setter Property="Foreground" Value="#76F2D6"/></Trigger>
+ <Trigger Property="IsEnabled" Value="False"><Setter TargetName="pill" Property="Opacity" Value=".46"/></Trigger>
+ </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+ <Style x:Key="qualityOption" TargetType="RadioButton" BasedOn="{StaticResource {x:Type RadioButton}}">
+ <Setter Property="GroupName" Value="canvas"/><Setter Property="HorizontalContentAlignment" Value="Center"/>
+ <Setter Property="Padding" Value="5,9"/><Setter Property="ToolTipService.InitialShowDelay" Value="250"/>
+ <Setter Property="ToolTipService.ShowDuration" Value="30000"/><Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+ </Style>
+ <Style x:Key="qualityTip" TargetType="ToolTip">
+ <Setter Property="Placement" Value="Top"/><Setter Property="VerticalOffset" Value="-6"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToolTip">
+ <Border Background="#101923" BorderBrush="#41566D" BorderThickness="1" CornerRadius="8" Padding="15,12" Width="331">
+ <StackPanel>
+ <TextBlock Text="{TemplateBinding Tag}" Foreground="#82F4DB" FontSize="14" FontWeight="SemiBold"/>
+ <TextBlock Text="{TemplateBinding Content}" TextWrapping="Wrap" Foreground="#E0EAF7" FontSize="13" LineHeight="19" Margin="0,5,0,0"/>
+ </StackPanel></Border></ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style TargetType="TextBox">
+ <Setter Property="Padding" Value="10,9"/><Setter Property="CaretBrush" Value="White"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Background" Value="#111822"/><Setter Property="Foreground" Value="#F2F6FC"/><Setter Property="BorderBrush" Value="{StaticResource line}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+ <Border Name="entry" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="5"><ScrollViewer x:Name="PART_ContentHost"/></Border>
+ <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="BorderBrush" TargetName="entry" Value="#52E0C0"/></Trigger>
+ <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" TargetName="entry" Value=".46"/></Trigger>
+ </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+ <Style x:Key="cap" TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource muted}"/><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,7"/></Style>
+ <Style x:Key="h" TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="21"/><Setter Property="Margin" Value="0,0,0,18"/></Style>
+ <Style x:Key="card" TargetType="Border"><Setter Property="Background" Value="#19222F"/><Setter Property="CornerRadius" Value="11"/><Setter Property="Padding" Value="23,21"/><Setter Property="BorderBrush" Value="#283747"/><Setter Property="BorderThickness" Value="1"/></Style>
+ <Style x:Key="primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Foreground" Value="#0C2828"/><Setter Property="Background" Value="#52E0C0"/><Setter Property="BorderBrush" Value="#52E0C0"/><Setter Property="Padding" Value="22,12"/></Style>
+ <Style TargetType="ComboBox">
+ <Setter Property="Foreground" Value="#91F2DA"/><Setter Property="FontWeight" Value="SemiBold"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+ <Grid>
+ <ToggleButton Focusable="False" Cursor="Hand" IsChecked="{Binding IsDropDownOpen,Mode=TwoWay,RelativeSource={RelativeSource TemplatedParent}}">
+ <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+ <Border x:Name="shell" CornerRadius="6" Background="#111822" BorderBrush="#455466" BorderThickness="1">
+ <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,13,0" Stroke="#8AE4D3" StrokeThickness="1.6" Data="M0,0 L5,5 L10,0"/>
+ </Border>
+ <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="shell" Property="BorderBrush" Value="#52E0C0"/></Trigger><Trigger Property="IsChecked" Value="True"><Setter TargetName="shell" Property="Background" Value="#1D4142"/></Trigger></ControlTemplate.Triggers>
+ </ControlTemplate></ToggleButton.Template></ToggleButton>
+ <ContentPresenter IsHitTestVisible="False" VerticalAlignment="Center" Margin="12,10,32,10" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+ <Popup Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False">
+ <Border Background="#111822" BorderBrush="#455466" BorderThickness="1" Padding="4" CornerRadius="6" MinWidth="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}">
+ <ScrollViewer MaxHeight="240" CanContentScroll="True"><ItemsPresenter/></ScrollViewer>
+ </Border></Popup></Grid>
+ <ControlTemplate.Triggers>
+ <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="Foreground" Value="White"/></Trigger>
+ <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
+ </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+ <Style TargetType="ComboBoxItem">
+ <Setter Property="Foreground" Value="#D9E5F2"/><Setter Property="Cursor" Value="Hand"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
+ <Border x:Name="item" CornerRadius="4" Background="Transparent" Padding="10,8"><ContentPresenter/></Border>
+ <ControlTemplate.Triggers>
+ <Trigger Property="IsSelected" Value="True"><Setter TargetName="item" Property="Background" Value="#1D4142"/><Setter Property="Foreground" Value="#91F2DA"/></Trigger>
+ <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="item" Property="Background" Value="#28465A"/></Trigger>
+ </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+</Window.Resources>
+<Grid Background="#10151D">
+<Grid.RowDefinitions><RowDefinition Height="77"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+<Border BorderBrush="#2D3949" BorderThickness="0,0,0,1" Background="#151C27" Padding="27,0">
+<DockPanel LastChildFill="False">
+ <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+ <Grid Width="47" Height="34" Margin="0,0,12,0"><Rectangle Width="30" Height="25" RadiusX="6" RadiusY="6" Margin="1,1,0,0" VerticalAlignment="Top" HorizontalAlignment="Left" Stroke="#9F93FB" StrokeThickness="3"/><Rectangle Width="30" Height="25" RadiusX="6" RadiusY="6" Margin="0,0,1,1" VerticalAlignment="Bottom" HorizontalAlignment="Right" Stroke="#52E0C0" StrokeThickness="3" Fill="#302FCEAA"/></Grid>
+ <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" FontSize="22" Text="Stereo Studio"/>
+ <Border Background="#263343" CornerRadius="4" Padding="8,4" Margin="12,0,0,0" VerticalAlignment="Center"><TextBlock FontWeight="SemiBold" FontSize="11" Foreground="#C1CFDF" Name="VersionBadge"/></Border>
+ </StackPanel>
+ <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+ <RadioButton Name="Nav0" GroupName="nav" IsChecked="True" Content="Convert"/>
+ <RadioButton Name="Nav1" GroupName="nav" Content="Stage settings"/>
+ <RadioButton Name="Nav2" GroupName="nav" Content="Batch preview"/>
+ <RadioButton Name="Nav3" GroupName="nav" Content="System"/>
+ <RadioButton Name="Nav4" GroupName="nav" Content="About"/>
+ </StackPanel>
+</DockPanel>
+</Border>
+<Grid Grid.Row="1" Margin="26,22">
+ <ScrollViewer Name="Page0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="1.22*"/><ColumnDefinition Width="18"/><ColumnDefinition/></Grid.ColumnDefinitions>
+ <Border Style="{StaticResource card}"><StackPanel Name="Form">
+ <TextBlock Style="{StaticResource h}" Text="New conversion"/>
+ <TextBlock Style="{StaticResource cap}" Text="SOURCE VIDEO"/>
+ <DockPanel><Button DockPanel.Dock="Right" Margin="9,0,0,0" Name="Choose" Content="Browse…"/><TextBox Name="Source" ToolTip="Choose or drop a video here. Use a full path."/>
+ </DockPanel>
+ <TextBlock Style="{StaticResource cap}" Text="OUTPUT FOLDER" Margin="0,16,0,7"/>
+ <DockPanel><Button DockPanel.Dock="Right" Margin="9,0,0,0" Name="Folder" Content="Browse…"/><TextBox Name="Dest" ToolTip="Select an existing folder. Original videos are preserved."/></DockPanel>
+ <TextBlock Style="{StaticResource cap}" Text="RANGE" Margin="0,17,0,7"/>
+ <StackPanel Orientation="Horizontal"><RadioButton Name="Preview" IsChecked="True" GroupName="mode" Content="Preview clip"/><RadioButton Name="Full" GroupName="mode" Content="Full video"/></StackPanel>
+ <Grid Name="Times" Margin="0,13,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+ <StackPanel><TextBlock Style="{StaticResource cap}" Text="START   ·   HH:MM:SS"/><TextBox Name="Start" Text="00:00:00" ToolTip="Enter hours, minutes and seconds, or seconds alone."/></StackPanel>
+ <StackPanel Grid.Column="2"><TextBlock Style="{StaticResource cap}" Text="LENGTH   ·   SECONDS"/><TextBox Name="Length" Text="10"/></StackPanel></Grid>
+ <Grid Margin="0,13,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition Width="158"/></Grid.ColumnDefinitions>
+ <StackPanel>
+ <TextBlock Style="{StaticResource cap}" Text="SOURCE AUDIO"/>
+ <ComboBox Name="AudioTrack" FontSize="13" ClipToBounds="True" AutomationProperties.Name="Source audio"/>
+ <TextBlock Name="AllAudio" Visibility="Collapsed" Height="37" Padding="0,9,0,0" Foreground="#96E8D5" FontSize="13" TextTrimming="CharacterEllipsis"/>
+ <TextBlock Style="{StaticResource cap}" Text="SUBTITLES   ·   BURN IN" Margin="0,13,0,7"/>
+ <DockPanel>
+ <Button DockPanel.Dock="Right" Name="SubBrowse" Content="File…" Margin="7,0,0,0" Padding="12,7" ToolTip="Burn in an external SRT, ASS, SSA or WebVTT file at the selected depth."/>
+ <ComboBox Name="SubTrack" FontSize="13" ClipToBounds="True" AutomationProperties.Name="Subtitle track" ToolTip="Burn a track into both views, choose File for external subtitles or select Off."/>
+ </DockPanel>
+ </StackPanel>
+ <StackPanel Grid.Column="2">
+ <TextBlock Style="{StaticResource cap}" Text="AUDIO OUTPUT"/>
+ <ComboBox Name="AudioMode" FontSize="13" AutomationProperties.Name="Audio output" ToolTip="Copy selected or all source tracks without re-encoding. Auto keeps eligible AAC in MKV and otherwise converts to stereo AAC."/>
+ <TextBlock Style="{StaticResource cap}" Text="FIXED DEPTH" Margin="0,13,0,7"/>
+ <ComboBox Name="SubDepth" FontSize="13" AutomationProperties.Name="Fixed subtitle depth" ToolTip="Fixed separation in pixels at 1920 pixels per eye. Positive is closer. Zero is the screen plane."/>
+ </StackPanel></Grid>
+ <DockPanel Margin="0,15,0,0">
+ <StackPanel DockPanel.Dock="Right" Name="EncoderGroup" Width="158" Margin="12,0,0,0">
+ <TextBlock Style="{StaticResource cap}" Text="VIDEO ENCODER"/>
+ <TextBlock Name="HdrEncoder" Visibility="Collapsed" Text="x265 · HEVC 10-bit" Foreground="#72E7D2" VerticalAlignment="Center" Height="39" Padding="0,10,0,0" ToolTip="HDR10 uses x265 Main 10. For other encoders, choose Convert to SDR under Color &amp; scene cuts."/>
+ <ComboBox Name="Encoder" FontSize="13" AutomationProperties.Name="Video encoder" ToolTip="NVENC uses the GPU. x264 and x265 use the CPU for encoding. Stereo rendering still uses CUDA."/>
+ </StackPanel>
+ <StackPanel><TextBlock Style="{StaticResource cap}" Text="OUTPUT FILENAME"/>
+ <DockPanel><Button Name="AutoName" Content="Auto" DockPanel.Dock="Right" Padding="10,7" Margin="7,0,0,0" ToolTip="Restore the automatic filename for this video and 3D type."/>
+ <TextBox Name="Label" AutomationProperties.Name="Output filename" FontSize="13" ToolTip="Choose a video to generate a filename."/></DockPanel></StackPanel>
+ </DockPanel>
+ </StackPanel></Border>
+ <Border Style="{StaticResource card}" Grid.Column="2"><StackPanel>
+ <DockPanel><TextBlock Name="Readiness" Text="Checking system" Foreground="#96E8D5" VerticalAlignment="Center" DockPanel.Dock="Right" Margin="0,0,0,14" FontSize="12"/><TextBlock Name="FrameTitle" Style="{StaticResource h}" Text="Source frame"/></DockPanel>
+ <Border Name="FrameBox" CornerRadius="7" Background="#0B111A" ClipToBounds="True" Height="187" BorderBrush="#344157" BorderThickness="1">
+ <Grid><StackPanel Name="Blank" VerticalAlignment="Center" HorizontalAlignment="Center">
+ <Viewbox Width="70" Height="52" Margin="0,0,0,13"><Canvas Width="70" Height="52"><Rectangle Canvas.Left="2" Canvas.Top="3" Width="53" Height="36" RadiusX="6" RadiusY="6" Stroke="#8375DC" StrokeThickness="2"/><Rectangle Canvas.Left="15" Canvas.Top="13" Width="53" Height="36" RadiusX="6" RadiusY="6" Fill="#153635" Stroke="#52E0C0" StrokeThickness="2"/><Path Fill="#52E0C0" Data="M 37,23 L 50,31 L 37,39 Z"/></Canvas></Viewbox>
+ <TextBlock FontSize="16" HorizontalAlignment="Center" FontWeight="SemiBold" Text="Drop a 2D video here"/>
+ <TextBlock Foreground="#93A6BE" Margin="0,6,0,0" HorizontalAlignment="Center" FontSize="12" Text="MKV   MP4   MOV   AVI   M4V   WebM"/>
+ </StackPanel><Image Name="Frame" Stretch="Uniform"/></Grid></Border>
+ <TextBlock Name="Info" Text="Choose a source to inspect its timing and audio." TextWrapping="Wrap" MinHeight="43" Foreground="#ABBDCE" Margin="0,12,0,4"/>
+ <Border Height="1" Background="#324152" Margin="0,3,0,10"/>
+ <Border Name="Formats"><StackPanel>
+ <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="1.45*"/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+ <StackPanel><TextBlock Style="{StaticResource cap}" Text="OUTPUT TYPE"/>
+ <ComboBox Name="OutputType" FontSize="13" AutomationProperties.Name="Output type"/>
+ </StackPanel>
+ <StackPanel Grid.Column="2"><TextBlock Style="{StaticResource cap}" Text="RESOLUTION"/>
+ <ComboBox Name="Resolution" FontSize="13" AutomationProperties.Name="Resolution"/>
+ </StackPanel></Grid>
+ <TextBlock Name="PackedSize" Margin="0,7,0,0" TextWrapping="Wrap" FontSize="13" Foreground="#96E8D5"/>
+ <StackPanel Name="RenderMode" Visibility="Collapsed" Margin="0,16,0,0">
+ <TextBlock Style="{StaticResource cap}" Text="RENDER QUALITY"/>
+ <UniformGrid Columns="3">
+ <RadioButton IsChecked="True" Name="Native" Style="{StaticResource qualityOption}" Content="Native 4K">
+ <RadioButton.ToolTip><ToolTip Style="{StaticResource qualityTip}" Tag="Native 4K  ·  Finest repair detail" Content="Renders each eye at 3840 × 2160. AI fills missing background in full-resolution tiles. Choose this for detailed 4K footage when you can allow the longest render time."/></RadioButton.ToolTip>
+ </RadioButton>
+ <RadioButton Name="NativeFast" Style="{StaticResource qualityOption}" Content="Native 4K Fast">
+ <RadioButton.ToolTip><ToolTip Style="{StaticResource qualityTip}" Tag="Native 4K Fast  ·  Faster repairs" Content="Keeps both views and detail recovered from nearby frames at 4K. AI fills the remaining gaps at 960 × 540 to save time. Those small areas may look softer."/></RadioButton.ToolTip>
+ </RadioButton>
+ <RadioButton Name="Upscale" Style="{StaticResource qualityOption}" Content="Upscale HD">
+ <RadioButton.ToolTip><ToolTip Style="{StaticResource qualityTip}" Tag="Upscale HD  ·  Quickest option" Content="Renders each eye at 1920 × 1080, repairs gaps at 960 × 540, then scales to the selected 4K output. Useful for HD sources, quick previews or resuming older upscaled jobs."/></RadioButton.ToolTip>
+ </RadioButton>
+ </UniformGrid>
+ </StackPanel></StackPanel></Border>
+ <TextBlock Name="FormatNote" TextWrapping="Wrap" Foreground="#F0C587" Margin="0,6,0,0" FontSize="12"/>
+ <Border Height="1" Background="#324152" Margin="0,15,0,12"/>
+ <TextBlock Name="Quality" Margin="0,0,0,12" FontSize="13" TextWrapping="Wrap" Foreground="#BAC9DC"/>
+ <Button Name="Tune" Content="Adjust stage settings" HorizontalAlignment="Left"/>
+ </StackPanel></Border></Grid></ScrollViewer>
+ <Grid Name="Page1" Visibility="Collapsed"><Grid.ColumnDefinitions><ColumnDefinition Width="277"/><ColumnDefinition Width="18"/><ColumnDefinition/></Grid.ColumnDefinitions>
+ <Border Style="{StaticResource card}" Padding="16"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+ <TextBlock Style="{StaticResource h}" Text="Processing stages" Margin="8,4,0,15"/>
+ <StackPanel Name="StageList"/><WrapPanel Margin="0,14,0,0"><Button Name="Load" Content="Load preset" Margin="0,0,6,0"/><Button Name="Save" Content="Save preset"/></WrapPanel>
+ <Button Name="Reset" Margin="0,9,0,0" Content="Restore defaults"/>
+ <StackPanel Name="GradeSample" Visibility="Collapsed" Margin="0,16,0,0">
+ <TextBlock Style="{StaticResource cap}" Text="SOURCE PREVIEW · SDR"/>
+ <Image Name="GradeImage" Height="125" Stretch="Uniform"/>
+ </StackPanel>
+ </StackPanel></ScrollViewer></Border>
+ <Border Grid.Column="2" Style="{StaticResource card}"><ScrollViewer Name="StageScroll" VerticalScrollBarVisibility="Auto"><StackPanel Name="SettingsPanel" Margin="0,0,12,0"/></ScrollViewer></Border></Grid>
+ <Border Name="Page2" Visibility="Collapsed" Style="{StaticResource card}"><DockPanel>
+ <DockPanel DockPanel.Dock="Top">
+ <Button Name="ViewSheet" DockPanel.Dock="Right" Margin="8,0,0,12" Content="Enlarge" IsEnabled="False"/>
+ <WrapPanel Margin="0,0,0,12">
+ <RadioButton Name="Compare" GroupName="eye" Content="Compare" IsEnabled="False"/>
+ <RadioButton Name="Original" GroupName="eye" Content="Source" IsEnabled="False"/>
+ <RadioButton Name="DepthMap" GroupName="eye" Content="Depth" IsEnabled="False"/>
+ <RadioButton Name="Left" GroupName="eye" Content="Left eye" IsChecked="True"/>
+ <RadioButton Name="Right" GroupName="eye" Content="Right eye"/>
+ <RadioButton Name="Packed" GroupName="eye" Content="Side by side"/>
+ <RadioButton Name="Stages" GroupName="eye" Content="Stages" IsEnabled="False"/>
+ </WrapPanel></DockPanel>
+ <TextBlock DockPanel.Dock="Bottom" Name="SheetInfo" Foreground="#B9C6D9" TextWrapping="Wrap" Margin="0,12,0,0"/>
+ <Grid Background="#0E1520"><TextBlock Text="A frame will appear when the first batch is saved." Name="SheetEmpty" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="#A6B8CB"/><Image Name="Sheet" Stretch="Uniform"/></Grid>
+ </DockPanel></Border>
+ <Border Name="Page3" Visibility="Collapsed" Style="{StaticResource card}"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+ <TextBlock Style="{StaticResource h}" Text="System check"/>
+ <TextBlock Style="{StaticResource cap}" Text="RENDER ENGINE FOLDER"/>
+ <DockPanel><Button Name="Engine" DockPanel.Dock="Right" Margin="10,0,0,0" Content="Choose folder…"/><TextBox Name="Runtime" IsReadOnly="True"/></DockPanel>
+ <TextBlock TextWrapping="Wrap" Foreground="#B6C6D9" Margin="0,9,0,0" Text="Choose an existing engine or an empty folder for a new installation. Auto-install downloads private Python, renderer packages and AI models after confirmation. Allow several GB for downloads and extra space for rendering."/>
+ <CheckBox Name="IncludeMultiview" IsChecked="True" Margin="0,15,0,0" Foreground="#E6EDF8" VerticalContentAlignment="Center" Content="Include H.264 MVC and MV-HEVC tools   ·   2.4 MB download, 19 MB installed" ToolTip="Adds missing tools to an existing engine without changing its Python environment. MV-HEVC is experimental."/>
+ <WrapPanel Margin="0,16,0,16"><Button Name="Install" Content="Auto-install dependencies…" Style="{StaticResource primary}" Margin="0,0,10,0"/><Button Name="Check" Content="Check dependencies"/><Button Name="Guide" Content="Installation guide" Margin="10,0,0,0"/><Button Name="Log" Content="Open render log" Margin="10,0,0,0"/></WrapPanel>
+ <TextBox Name="Report" MaxHeight="315" VerticalScrollBarVisibility="Auto" IsReadOnly="True" TextWrapping="Wrap" MinHeight="205" VerticalContentAlignment="Top" FontFamily="Consolas" Padding="14" Background="#101721"/>
+ <TextBlock TextWrapping="Wrap" Foreground="#B6C6D9" Margin="0,16,0,0" Text="Install a compatible NVIDIA driver separately. The installation guide lists model terms and tool versions. MV-HEVC is experimental."/>
+ <TextBlock TextWrapping="Wrap" Foreground="#A6B5C9" Margin="0,10,0,0" Text="One render runs at a time. Pause takes effect at a stage boundary. Start with the same source, range and settings to resume. The original file stays untouched."/>
+ </StackPanel></ScrollViewer></Border>
+ <Border Name="Page4" Visibility="Collapsed" Style="{StaticResource card}">
+ <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel MaxWidth="770" HorizontalAlignment="Left" Margin="9,9,18,9">
+ <TextBlock Style="{StaticResource cap}" Text="ABOUT"/>
+ <TextBlock Text="Stereo Studio" FontSize="32" FontWeight="SemiBold"/>
+ <TextBlock Name="AboutVersion" Foreground="#72E7D2" FontSize="16" Margin="0,5,0,12"/>
+ <TextBlock TextWrapping="Wrap" FontSize="15" LineHeight="23" Text="Convert a 2D video into stereoscopic 3D on your PC. Studio estimates depth, projects the second view and recovers missing background detail from nearby frames before filling any remaining gaps."/>
+ <Border Height="1" Background="#354559" Margin="0,24,0,18"/>
+ <TextBlock Text="Rendering" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,7"/>
+ <TextBlock TextWrapping="Wrap" LineHeight="22" Foreground="#C4D3E5" Text="Depth Anything 3 estimates scene depth. Robust Video Matting helps refine foreground edges. ProPainter repairs occluded regions. PyTorch and CUDA run the models locally."/>
+ <TextBlock Text="Media and encoding" FontSize="18" FontWeight="SemiBold" Margin="0,20,0,7"/>
+ <TextBlock TextWrapping="Wrap" LineHeight="22" Foreground="#C4D3E5" Text="FFmpeg and PyAV handle video and audio. Packed MKV exports use NVIDIA NVENC, x264 or x265. Dedicated multiview formats use their own encoders."/>
+ </StackPanel></ScrollViewer></Border>
+</Grid>
+<Border Grid.Row="2" Background="#171F2B" BorderBrush="#2D3949" BorderThickness="0,1,0,0" Padding="28,14,28,17" MinHeight="107">
+<DockPanel><StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="20,0,0,0">
+<Button Name="Reveal" Content="Open folder" Margin="0,0,10,0"/>
+<Button Name="Run" Style="{StaticResource primary}" MinWidth="144" Content="Render preview"/></StackPanel>
+<StackPanel VerticalAlignment="Center"><TextBlock Name="Status" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+<TextBlock Name="Detail" Foreground="#AEC1D8" Margin="0,4,0,8" TextTrimming="CharacterEllipsis"/>
+<StackPanel Name="BatchMeter" Visibility="Collapsed" Margin="0,8,0,0">
+ <DockPanel><TextBlock Name="BatchETA" DockPanel.Dock="Right" Foreground="#D3CCFF"/><TextBlock Name="BatchLabel" FontWeight="SemiBold" Foreground="#D3CCFF"/></DockPanel>
+ <Border Height="6" Background="#314053" CornerRadius="3" Margin="0,5,0,0"><Grid Name="BatchBar"><Border Name="BatchFill" Background="#AF9FFF" HorizontalAlignment="Left" Width="0" CornerRadius="3"/></Grid></Border>
+</StackPanel>
+<DockPanel Name="TotalMeter" Visibility="Collapsed" Margin="0,9,0,5"><TextBlock Name="TotalETA" DockPanel.Dock="Right" Foreground="#8BF2DC"/><TextBlock Name="TotalLabel" FontWeight="SemiBold" Foreground="#8BF2DC"/></DockPanel>
+<Border Height="6" Background="#314053" CornerRadius="3"><Grid Name="Bar"><Border Name="Fill" Background="#52E0C0" HorizontalAlignment="Left" Width="0" CornerRadius="3"/></Grid></Border>
+</StackPanel></DockPanel></Border>
+</Grid></Window>
