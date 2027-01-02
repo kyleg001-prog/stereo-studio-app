@@ -23,7 +23,7 @@ using Forms=System.Windows.Forms;
 
 [assembly: AssemblyTitle("Stereo Studio")]
 [assembly: AssemblyProduct("Stereo Studio")]
-[assembly: AssemblyVersion("0.9.13.0")]
+[assembly: AssemblyVersion("0.9.14.0")]
 
 public class Setting {
  public string key,tip;

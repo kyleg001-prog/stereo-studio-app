@@ -8,10 +8,11 @@ import cv2
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 from context_v9 import BASE, A, B, N, FPS, info, temp, edges, root, OUTPUT, CFG, media
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 S=392
 tan=1.36
+MAX_SEPARATION=1.35  # total left-to-right longitude offset in degrees
 cv2.setNumThreads(3)
 
 def shots():
@@ -165,7 +166,7 @@ def encode():
         d=smooth_guide(rgb,((val/den-.27)/2.88).clip(0,1))
         depth=torch.from_numpy(np.ascontiguousarray(d)).cuda()[None,None]
         depth=F.interpolate(F.pad(depth,(6,6,0,0),'circular'),(H,W+2*pad),mode='bilinear',align_corners=False)[0,0]
-        dx=depth*strength*(1.35*W/720)
+        dx=depth*strength*(MAX_SEPARATION*W/720)
         # Reduce disparity while different scenes are blended.
         dx*=float(fades[n])
         img=torch.from_numpy(rgb).cuda().permute(2,0,1)[None].float()
@@ -183,7 +184,8 @@ def encode():
             sx=ix.float()-1+r
             grid=torch.stack([2*(sx+.5)/(W+2*pad)-1,(2*(y+.5)/H-1).expand_as(sx)],-1)
             eyes.append(F.grid_sample(img,grid[None],mode='bilinear',padding_mode='border',align_corners=False)[0])
-        return torch.cat(eyes,2).round().clamp_(0,255).byte().permute(1,2,0).contiguous().cpu().numpy()
+        pair=torch.cat(eyes,2).round().clamp_(0,255).byte().permute(1,2,0).contiguous().cpu().numpy()
+        return pair,dx
 
     dest=temp/'encoded.mkv'
     args=media.FF+OUTPUT.encode_args(CFG,FPS)+[str(dest)]
@@ -193,16 +195,22 @@ def encode():
             first,last=start-A,stop-A
             for n in range(first,last):
                 rgb=next(feed)
-                pair=stereo(rgb,n,first,last)
+                pair,dx=stereo(rgb,n,first,last)
                 p.stdin.write(pair.tobytes())
                 if n==N//2:
+                    sample=rgb
                     near=np.uint8(255*np.clip((get(n)-.27)/2.88,0,1))
-                    preview(rgb,near,pair)
+                    # Convert one-eye shifts to total angular separation, after
+                    # polar and dissolve falloff and without the wrap padding.
+                    separation=dx[:,pad:-pad].cpu().numpy()*(720/W)
                 if (n+1)%12==0:print('PROGRESS',n+1,flush=True)
     if p.returncode:raise RuntimeError('SBS 360 encoding failed.')
     media.verify(dest,info,N)
+    with media.av.open(str(dest)) as video:
+        pair=media.batch_sample(video,N).to_ndarray(format='rgb24')
+    preview(sample,near,pair,separation)
 
-def preview(rgb,near,pair):
+def preview(rgb,near,pair,separation):
     source=Image.fromarray(rgb)
     distance=Image.fromarray(near).convert('RGB').resize(source.size)
     ref=Image.new('RGB',(3840,3840))
@@ -210,11 +218,71 @@ def preview(rgb,near,pair):
     ref.paste(distance,(0,1920))
     ref.save(root/'reference.tmp',format='PNG',compress_level=1)
     (root/'reference.tmp').replace(root/'reference.png')
-    sheet=Image.new('RGB',(960,550),'#162431')
+    sheet=stage_sheet(rgb,near,pair,separation)
+    sheet.save(root/'stages.tmp',format='PNG',compress_level=2)
+    (root/'stages.tmp').replace(root/'stages.png')
+
+def stage_sheet(rgb,near,pair,separation):
+    """All six tiles use the same midpoint, with no overlays on the video."""
+    w,h,bar,gap=960,480,64,12
+    paper='#0D1621'
+    sheet=Image.new('RGB',(2*w+gap,3*(bar+h)+2*gap),paper)
     draw=ImageDraw.Draw(sheet)
-    eyes=[Image.fromarray(x) for x in np.hsplit(pair,2)]
-    for i,(name,image) in enumerate(zip(('360 source','Radial depth  /  lighter is closer','Left eye','Right eye'),[source,distance,*eyes])):
-        x,y=i%2*480,i//2*275
-        draw.text((x+10,y+8),name,fill='#aff4dc',font_size=16)
-        sheet.paste(image.resize((480,240)),(x,y+30))
-    sheet.save(root/'stages.png')
+    def font(size,bold=False):
+        try:return ImageFont.truetype('seguisb.ttf' if bold else 'segoeui.ttf',size)
+        except OSError:return ImageFont.load_default(size=size)
+    title=font(32,True)
+    detail=font(26)
+    label=font(24,True)
+    def panel(index,name,hint=''):
+        x,y=index%2*(w+gap),index//2*(bar+h+gap)
+        draw.rectangle((x,y,x+w-1,y+bar-1),fill='#192635')
+        draw.text((x+20,y+bar//2),name,font=title,anchor='lm',fill='#84EFDC')
+        draw.text((x+w-20,y+bar//2),hint,font=detail,anchor='rm',fill='#C1D3E7')
+        return x,y+bar
+    def badge(x,y,text):
+        length=round(draw.textlength(text,font=label))
+        draw.rounded_rectangle((x,y,x+length+24,y+38),radius=6,fill='#0C1723')
+        draw.text((x+12,y+18),text,font=label,anchor='lm',fill='white')
+    def tile(image,at,size=(w,h)):
+        sheet.paste(Image.fromarray(image).resize(size,Image.Resampling.LANCZOS),at)
+
+    tile(rgb,panel(0,'Original panorama','360° source'))
+    x,y=panel(1,'Six perspective views','Depth model inputs')
+    # Reproject just this frame with the same maps used during inference.
+    side=(h-8)//2
+    for k,name in enumerate(('Front','Right','Back','Left','Up','Down')):
+        face=cv2.remap(rgb,*view(k),cv2.INTER_LINEAR,borderMode=cv2.BORDER_WRAP)
+        col=x+(w-3*side-16)//2+(k%3)*(side+8)
+        row=y+(k//3)*(side+8)
+        tile(face,(col,row),(side,side))
+        badge(col+8,row+8,name)
+
+    tile(near,panel(2,'Radial depth','Lighter is closer'))
+    x,y=panel(3,'Eye separation')
+    # Fixed scale across batches so different frames can be compared.
+    stops=np.array([[9,16,40],[39,74,156],[30,161,186],[92,221,171],
+                    [248,224,104],[255,119,63]],dtype='f')
+    lut=np.stack([np.interp(np.linspace(0,1,256),np.linspace(0,1,len(c)),c)
+                  for c in stops.T],axis=1).round().astype('uint8')
+    angles=cv2.resize(separation,(w,h),interpolation=cv2.INTER_AREA)
+    sheet.paste(Image.fromarray(lut[np.rint(angles.clip(0,MAX_SEPARATION)*(255/MAX_SEPARATION)).astype('uint8')]),(x,y))
+    draw.text((x+w-374,y-bar//2),'0°',font=detail,anchor='rm',fill='#C1D3E7')
+    sheet.paste(Image.fromarray(lut[None]).resize((250,16)),(x+w-360,y-bar//2-8))
+    draw.text((x+w-20,y-bar//2),f'{MAX_SEPARATION:g}°',font=detail,anchor='rm',fill='#C1D3E7')
+
+    x,y=panel(4,'Wraparound seam','Markers show the join')
+    for k,eye in enumerate(np.hsplit(pair,2)):
+        # Each stored eye is half-width. Center the rear meridian and restore
+        # its display aspect without drawing a line over the seam itself.
+        rear=np.concatenate((eye[:,-240:],eye[:,:240]),axis=1)
+        size=(w-8)//2
+        col=x+k*(size+8)
+        tile(rear[480:1440],(col,y+2),(size,size))
+        badge(col+12,y+14,('Left eye','Right eye')[k])
+        cx=col+size//2
+        for edge,sign in ((y+2,1),(y+h-3,-1)):
+            draw.polygon([(cx-14,edge),(cx+14,edge),(cx,edge+sign*20)],
+                         fill='#63FFE5',outline='#102032',width=2)
+    tile(pair,panel(5,'Final SBS 360','Left eye first'))
+    return sheet

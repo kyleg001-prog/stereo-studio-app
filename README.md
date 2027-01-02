@@ -6,7 +6,7 @@ After camera alignment, nearby frames from the same shot are checked for a clear
 
 ## Start here
 
-For the desktop application, extract the complete **Stereo Studio 0.9.13 Windows x64** release. Each installation folder remembers its own settings and batch preview. A new copy ignores the old shared profile. To reuse an installed engine, select its folder on **System**.
+For the desktop application, extract the complete **Stereo Studio 0.9.14 Windows x64** release. Each installation folder remembers its own settings and batch preview. A new copy ignores the old shared profile. To reuse an installed engine, select its folder on **System**.
 
 Source builds use the same files. To enable optional multiview setup in a source build, copy `renderer/multiview-encoders.zip` from the matching release before running setup, or clear **Include H.264 MVC and MV-HEVC tools**. Standard packed formats need only the core runtime.
 
@@ -55,6 +55,8 @@ Use a monoscopic equirectangular panorama covering the entire sphere. When a 2:1
 Depth is estimated across six overlapping views and blended around the sphere. The renderer varies horizontal separation with distance up to 1.35°, reduces it near the poles and softens it during detected dissolves. It uses the original panorama across the wraparound seam. Flat-video edge extensions, foreground repair and subtitle burn-in are unavailable in this mode.
 
 SBS 360 writes a 3840 × 1920 MP4 at the source frame rate. Each eye occupies 1920 × 1920 pixels and expands to a full panorama in the player. Select 360° equirectangular and Left | Right. The automatic filename ends in `_SBS_360.mp4`. Players that do not infer projection from the name need manual selection.
+
+Open **Batch preview → Stages** after a new SBS 360 batch finishes. The six panels show the original panorama, the six views used for depth estimation, radial depth, eye separation, the wraparound seam and the encoded pair at the same point in time. Lighter depth values indicate closer objects. The heatmap uses a fixed scale from 0° to 1.35°. In each seam crop, the two markers point to the join behind you. Choose Enlarge to inspect both eyes. Previously saved previews keep their original layout.
 
 The fixed video profile uses H.264 NVENC, BT.709 SDR, CQ 16, a 24 Mbps target and 35 Mbps maximum. Color and scene-cut controls still apply, including HDR to SDR conversion for supported HDR sources. Audio options are shared with SBS 180. Silent sources remain silent.
 

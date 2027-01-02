@@ -144,6 +144,8 @@ Depth is estimated across six overlapping views and blended around the sphere. T
 
 SBS 360 writes a 3840 × 1920 MP4 at the source frame rate. Each eye occupies 1920 × 1920 pixels and expands to a full panorama in the player. Select 360° equirectangular and Left | Right. The automatic filename ends in _SBS_360.mp4. Players that do not infer projection from the name need manual selection.
 
+Open Batch preview > Stages after a new SBS 360 batch finishes. The six panels show the original panorama, the six views used for depth estimation, radial depth, eye separation, the wraparound seam and the encoded pair at the same point in time. Lighter depth values indicate closer objects. The heatmap uses a fixed scale from 0° to 1.35°. In each seam crop, the two markers point to the join behind you. Choose Enlarge to inspect both eyes. Previously saved previews keep their original layout.
+
 The fixed video profile uses H.264 NVENC, BT.709 SDR, CQ 16, a 24 Mbps target and 35 Mbps maximum. Color and scene-cut controls still apply, including HDR to SDR conversion for supported HDR sources. Audio options are shared with SBS 180. Silent sources remain silent.
 
 SBS 180
