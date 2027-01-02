@@ -23,7 +23,7 @@ using Forms=System.Windows.Forms;
 
 [assembly: AssemblyTitle("Stereo Studio")]
 [assembly: AssemblyProduct("Stereo Studio")]
-[assembly: AssemblyVersion("0.9.12.0")]
+[assembly: AssemblyVersion("0.9.13.0")]
 
 public class Setting {
  public string key,tip;
@@ -73,7 +73,7 @@ public partial class Studio {
  string EncoderKey {get{return encoderKeys[Math.Max(0,Menu("Encoder").SelectedIndex)];}}
  string sourceTransfer="";
  bool sourceHdr10;
- bool HdrLayout {get{return SelectedFormat.Packed&&!SelectedFormat.Anaglyph;}}
+ bool HdrLayout {get{return SelectedFormat.Packed&&!SelectedFormat.Anaglyph&&!SelectedFormat.VR360;}}
  string HdrSetting {get{return SelectedFormat.VR180?"vr_hdr_to_sdr":"hdr_to_sdr";}}
  bool PreserveHdr {get{return sourceHdr10&&HdrLayout&&vals[HdrSetting]==0;}}
  bool CpuEncoder {get{return SelectedFormat.Packed&&(PreserveHdr||EncoderKey!="nvenc");}}
@@ -86,6 +86,7 @@ public partial class Studio {
     SetSubtitle(dlg.FileName);
  }
  void SetSubtitle(string file){
+    if(SelectedFormat.VR360){Say("SBS 360 does not support subtitle burn-in.");return;}
     subtitleFile=file;
     var box=Menu("SubTrack");
     var old=box.Items.Cast<ComboBoxItem>().FirstOrDefault(i=>(int)i.Tag==-2);
@@ -259,7 +260,7 @@ public partial class Studio {
     public Profile(string id,string family,string label,int w,int h,int factor){
        key=id;type=family;title=label;width=w;height=h;scale=factor;
     }
-    public string Extension {get{return Packed&&!VR180?".mkv":type=="H.264 MVC"?".m2ts":".mp4";}}
+    public string Extension {get{return Packed&&!VR?".mkv":type=="H.264 MVC"?".m2ts":".mp4";}}
     public string FileTag {get{
        if(type=="Top and Bottom")return "TAB";
        if(type=="H.264 MVC")return "MVC";
@@ -267,9 +268,11 @@ public partial class Studio {
     }}
     public bool Anaglyph {get{return type.StartsWith("Anaglyph");}}
     public bool VR180 {get{return type=="SBS 180";}}
-    public bool Packed {get{return type=="SBS"||type=="Top and Bottom"||Anaglyph||VR180;}}
+    public bool VR360 {get{return type=="SBS 360";}}
+    public bool VR {get{return VR180||VR360;}}
+    public bool Packed {get{return type=="SBS"||type=="Top and Bottom"||Anaglyph||VR;}}
     public bool Stacked {get{return type=="Top and Bottom";}}
-    public bool UHD {get{return key.StartsWith("4K");}}
+    public bool UHD {get{return !VR360&&key.StartsWith("4K");}}
     public bool Experimental {get{return type=="SVAF 2ES"||type=="MV-HEVC";}}
     public string MenuTitle {get{return Experimental?type+"  ·  Experimental":type;}}
     public string Geometry {get{
@@ -285,6 +288,7 @@ public partial class Studio {
     new Profile("4K","SBS","4K Half",3840,2160,2),
     new Profile("4K-vr180","SBS 180","4K · 1920/eye",3840,1920,2),
     new Profile("HD-vr180","SBS 180","HD · 960/eye",1920,960,1),
+    new Profile("4K-vr360","SBS 360","4K · 1920/eye",3840,1920,1),
     new Profile("1080p-tab","Top and Bottom","1080p Half",1920,1080,1),
     new Profile("1080p-full-tab","Top and Bottom","1080p Full",1920,2160,2),
     new Profile("4K-tab","Top and Bottom","4K Half",3840,2160,2),
@@ -320,6 +324,7 @@ public partial class Studio {
     string tag="["+format.FileTag+" 3D]";
     if(preview)tag+=" - Preview "+start.Replace(':','-')+" + "+length+"s";
     if(format.VR180)tag+="_SBS_180";
+    if(format.VR360)tag+="_SBS_360";
     return stem+tag+format.Extension;
  }
  string OutputName(){
@@ -351,9 +356,9 @@ public partial class Studio {
     };
     Sizes.SelectionChanged+=(o,e)=>{
        if(Sizes.SelectedItem==null)return;
-       if(vrMenus!=SelectedFormat.VR180){SaveOutputMenus();LoadOutputMenus(SelectedFormat.VR180);}
+       if(vrMenus!=SelectedFormat.VR){SaveOutputMenus();LoadOutputMenus(SelectedFormat.VR);}
        RefreshName();
-       if(stageIndex==0)StageView(0);
+       LayoutStages();
        if(!initial&&sourceTransfer!=""&&sourceTransfer!="SDR"){
           Schedule();
        }
@@ -362,7 +367,8 @@ public partial class Studio {
  }
  string ProfileError(){
     var p=SelectedFormat;
-    if(subIndex==-2&&!File.Exists(subtitleFile))return "Subtitle file unavailable. Choose another file or turn subtitles off.";
+    if(p.VR360&&validVideo&&(Math.Abs(sourceAspect-2)>.02||projection=="other"))return "Choose a 2:1 monoscopic 360° panorama. Use SBS 180 for flat video.";
+    if(!p.VR360&&subIndex==-2&&!File.Exists(subtitleFile))return "Subtitle file unavailable. Choose another file or turn subtitles off.";
     if(p.type=="H.264 MVC"&&sourceFPS>0&&sourceFPS!=24&&sourceFPS!=23.976)return "MVC requires 23.976 or 24 fps. Choose another output type.";
     string[] files=p.type=="H.264 MVC"?new[]{"x264-mvc.exe","tsMuxeR.exe","edge264mvc.2.dll"}:
                    p.type=="MV-HEVC"?new[]{"x265-mv.exe"}:new string[0];
@@ -375,25 +381,28 @@ public partial class Studio {
     var track=selectedAudio==null?null:selectedAudio.DataContext as D;
     string mode=(string)Menu("AudioMode").SelectedItem;
     string audioPlan=track==null?"":Get(track,mode==VrDolby?"vrDolby":"vrAuto");
-    T("AudioPlan").Text=p.VR180&&(mode=="Auto"||mode==VrDolby)&&!String.IsNullOrEmpty(audioPlan)
+    T("AudioPlan").Text=p.VR&&(mode=="Auto"||mode==VrDolby)&&!String.IsNullOrEmpty(audioPlan)
         ? "   ·   "+audioPlan : "";
     Q<StackPanel>("RenderMode").Visibility=p.UHD?Visibility.Visible:Visibility.Collapsed;
     T("PackedSize").Text=p.Geometry;
     T("PackedSize").ToolTip=UseNative&&validVideo&&HdSource?"HD source limits detail. Upscale HD will be faster.":null;
     string cq=S(vals["quality"]);
     double mbps=vals["target_mbps"]*RateScale;
-    Q<StackPanel>("EncoderGroup").Visibility=p.Packed?Visibility.Visible:Visibility.Collapsed;
+    foreach(var name in new[]{"CaptionOptions","CaptionPlane"})
+       Q<StackPanel>(name).Visibility=p.VR360?Visibility.Collapsed:Visibility.Visible;
+    Q<StackPanel>("EncoderGroup").Visibility=p.Packed&&!p.VR360?Visibility.Visible:Visibility.Collapsed;
     Menu("Encoder").Visibility=PreserveHdr?Visibility.Collapsed:Visibility.Visible;
     T("HdrEncoder").Visibility=PreserveHdr?Visibility.Visible:Visibility.Collapsed;
     string container=p.Extension.Substring(1).ToUpperInvariant();
-    T("Quality").Text=PreserveHdr?"HDR10  ·  HEVC Main 10  ·  CRF "+cq+"  ·  "+S(mbps+(p.scale==1?1:4))+" Mbps max  ·  "+container:
+    T("Quality").Text=p.VR360?"H.264 NVENC  ·  SDR  ·  CQ 16  ·  24 Mbps  ·  MP4":PreserveHdr?"HDR10  ·  HEVC Main 10  ·  CRF "+cq+"  ·  "+S(mbps+(p.scale==1?1:4))+" Mbps max  ·  "+container:
        CpuEncoder?(EncoderKey=="x265"?"HEVC x265":"H.264 x264")+"    ·    CRF "+cq+"    ·    "+S(mbps+(p.scale==1?1:4))+" Mbps max    ·    "+container:
        p.Packed?"H.264 NVENC    ·    CQ "+cq+"    ·    "+S(mbps)+" Mbps   ·   "+container:
        (p.type=="MV-HEVC"?"x265   ·   CPU   ·   CRF "+cq+"   ·   MP4":
        "x264   ·   CPU   ·   CRF "+cq+"   ·   "+S(Math.Min(20,(mbps+(p.scale==1?1:4))/2))+" Mbps max/eye   ·   "+(p.type=="H.264 MVC"?"M2TS":"MP4"));
     string note=ProfileError();
     if(p.Anaglyph)note="Red lens on the left, "+(p.type.EndsWith("Blue")?"blue":"cyan")+" on the right. Leave TV 3D mode off.";
-    if(p.VR180&&note=="")note=S(vals["vr_fov"])+"° view  ·  "+edgeNames[(int)vals["vr_edge"]]+"  ·  Play as 180° SBS";
+    if(p.VR360&&note=="")note=projection=="360"?"360° SBS  ·  Left eye first  ·  Six overlapping views":"Use a 2:1 monoscopic equirectangular panorama. Play as 360° SBS.";
+    else if(p.VR180&&note=="")note=S(vals["vr_fov"])+"° view  ·  "+edgeNames[(int)vals["vr_edge"]]+"  ·  Play as 180° SBS";
     else if(p.Experimental)note="Experimental  ·  "+(note!=""?note:
         "Try a preview on a compatible player.");
     else if(note=="")note=p.type=="H.264 MVC"?"Blu-ray 3D timing requires 23.976 or 24 fps.":
@@ -432,14 +441,43 @@ public partial class Studio {
     panel.Children.Add(row);
     if(hint!=null)panel.Children.Add(hint);
  }
+ void LayoutStages(){
+    var items=Q<StackPanel>("StageList").Children;
+    int shown=0;
+    for(int i=0;i<items.Count;i++){
+       var button=(RadioButton)items[i];
+       string step=stages[i].step;
+       bool active=!SelectedFormat.VR360||step=="scan"||step=="depth"||step=="encode";
+       button.Visibility=active?Visibility.Visible:Visibility.Collapsed;
+       if(active)button.Content=(++shown).ToString("00")+"     "+StageTitle(stages[i]);
+    }
+    if(items[stageIndex].Visibility==Visibility.Collapsed)((RadioButton)items[0]).IsChecked=true;
+    else StageView(stageIndex);
+ }
+ string StageTitle(Stage stage){
+    if(SelectedFormat.VR360){
+       if(stage.step=="depth")return "Spherical depth";
+       if(stage.step=="encode")return "SBS 360 encoding";
+    }
+    return stage.name;
+ }
  void StageView(int index){
     if(stageIndex!=index)Q<ScrollViewer>("StageScroll").ScrollToTop();
     stageIndex=index;
     Q<StackPanel>("GradeSample").Visibility=index==0&&Q<Image>("GradeImage").Source!=null?Visibility.Visible:Visibility.Collapsed;
     StackPanel panel=Q<StackPanel>("SettingsPanel");panel.Children.Clear();
-    Stage a=stages[index]; panel.Children.Add(new TextBlock{Text=a.name,Style=(Style)w.FindResource("h")});
+    Stage a=stages[index]; panel.Children.Add(new TextBlock{Text=StageTitle(a),Style=(Style)w.FindResource("h")});
+    if(SelectedFormat.VR360&&a.step!="scan"){
+       bool depth=a.step=="depth";
+       Section(panel,depth?"Six overlapping views":"4K SDR  ·  Left eye first",depth?"Depth Anything 3":"H.264 NVENC  ·  MP4");
+       string note=depth?"Depth is estimated in six directions and blended across the panorama. Eye separation varies with distance up to 1.35° and decreases near the poles. The two sides join behind you.":
+           "The 3840 × 1920 frame holds two 1920 × 1920 views. Play it as 360° equirectangular with Left | Right selected. Each eye expands to a full panorama.";
+       panel.Children.Add(new TextBlock{Text=note,TextWrapping=TextWrapping.Wrap,Foreground=Brush("#C4D3E5"),LineHeight=23});
+       if(!depth)Section(panel,"CQ 16  ·  24 Mbps target","35 Mbps maximum  ·  Source frame rate");
+       return;
+    }
     bool fallback=sourceTransfer!=""&&sourceTransfer!="SDR"&&(!sourceHdr10||!HdrLayout);
-    bool showMapping=vals[HdrSetting]!=0||fallback;
+    bool showMapping=SelectedFormat.VR360||vals[HdrSetting]!=0||fallback;
     foreach(var s in a.settings.OrderBy(v=>v.key=="cut_sensitivity"?3:v.key==HdrSetting?1:
        (v.key=="tone_method"||v.key.StartsWith("rh_")||v.key.StartsWith("bt_"))?2:0)){
       if(s.key=="vr_edge"){
@@ -463,6 +501,7 @@ public partial class Studio {
       }
       if(s.key=="hdr_to_sdr"||s.key=="vr_hdr_to_sdr"){
          if(s.key!=HdrSetting)continue;
+         if(SelectedFormat.VR360){Section(panel,"HDR to SDR tone mapping","SBS 360  ·  Only applies to HDR videos");continue;}
          Section(panel,SelectedFormat.VR180?"SBS 180 HDR output":"HDR output","Only applies to HDR videos");
          ChoiceRow(panel,s,"Color output",new[]{"Preserve source HDR","Convert to SDR"});
          string hint=fallback?"This source or format requires SDR. The mapping method below will be used.":
@@ -575,7 +614,7 @@ public partial class Studio {
           int x=8+964*(i%2),y=4+590*(i/2);
           var label=new FormattedText(names[i],CultureInfo.CurrentCulture,FlowDirection.LeftToRight,new Typeface("Segoe UI Semibold"),26,Brush("#91F2DA"),1.0);
           dc.DrawText(label,new Point(x+5,y+3));
-          dc.DrawImage(images[i],i>=2&&batchMode=="vr180"?new Rect(x+209,y+43,538,538):new Rect(x,y+43,956,538));
+          dc.DrawImage(images[i],batchMode=="vr360"?new Rect(x,y+73,956,478):i>=2&&batchMode=="vr180"?new Rect(x+209,y+43,538,538):new Rect(x,y+43,956,538));
        }
     }
     var frame=new RenderTargetBitmap(1936,1184,96,96,PixelFormats.Pbgra32);
@@ -666,12 +705,17 @@ public partial class Studio {
     if(subIndex==-2)d["subtitle_file"]=subtitleFile;
     d["audio_index"]=audioIndex;d["subtitle_index"]=subIndex==-2?-1:subIndex;d["subtitle_depth"]=Menu("SubDepth").SelectedIndex-12;
     d["resolution"]=SelectedFormat.key;
+    if(SelectedFormat.VR360&&action!="prefs"){
+       d["encoder"]="nvenc";d["native_4k"]=true;
+       d.Remove("subtitle_file");d["subtitle_index"]=-1;d["subtitle_depth"]=0;
+    }
     if(SelectedFormat.UHD)d["native_4k"]=UseNative;
     if(SelectedFormat.UHD&&CanvasMode=="NativeFast")d["native_4k_fast"]=true;
     if(action=="prefs"){
        SaveOutputMenus();
        d["encoder"]=normalEncoder;d["audio"]=normalAudio;
        d["vrEncoder"]=vrEncoder;d["vrAudio"]=vrAudio;
+       if(SelectedFormat.VR360)d["beforeSphere"]=restoreAfterSphere;
        d["canvasMode"]=CanvasMode;d["autoName"]=autoName;
     }
     if(action=="render"||action=="checkpoint"||action=="inspect")d["start"]=Offset();
@@ -732,6 +776,28 @@ public partial class Studio {
     if(File.Exists(F("Source").Text.Trim().Trim('"'))&&File.Exists(Python)){debounce.Start();T("Info").Text="Reading source frame…";}
     DrawBatch();Update();
  }
+ string projection="",restoreAfterSphere="";
+ double sourceAspect;
+ bool detectProjection=true;
+ void ReadProjection(D result){
+    sourceAspect=Convert.ToDouble(result["aspect"]);
+    projection=Get(result,"panorama");
+    T("PanoramaNote").Visibility=projection=="360"?Visibility.Visible:Visibility.Collapsed;
+    if(!detectProjection)return;
+    detectProjection=false;
+    if(projection=="360"&&SelectedFormat.VR360&&restoreAfterSphere=="")restoreAfterSphere="1080p";
+    if(projection=="360"&&!SelectedFormat.VR360){
+       restoreAfterSphere=SelectedFormat.key;
+       SelectProfile("4K-vr360");
+    }
+ }
+ void SourceChanged(){
+    sourceTransfer="";sourceHdr10=false;validVideo=false;
+    projection="";sourceAspect=0;detectProjection=true;
+    T("PanoramaNote").Visibility=Visibility.Collapsed;
+    if(SelectedFormat.VR360&&restoreAfterSphere!="")SelectProfile(restoreAfterSphere);
+    restoreAfterSphere="";
+ }
  async void Inspect(){
     debounce.Stop();int serial=inspectNo;
     try{
@@ -740,6 +806,9 @@ public partial class Studio {
         Q<Image>("Frame").Source=Decode(Convert.FromBase64String(Get(d,"thumb")));Q<StackPanel>("Blank").Visibility=Visibility.Collapsed;
         Q<Image>("GradeImage").Source=Q<Image>("Frame").Source;
         Q<StackPanel>("GradeSample").Visibility=stageIndex==0?Visibility.Visible:Visibility.Collapsed;
+        bool wasHdr=Get(d,"transfer")!="SDR"&&!SelectedFormat.VR360;
+        ReadProjection(d);
+        if(wasHdr&&SelectedFormat.VR360){Schedule();return;}
         FillTracks(d);
         var duration=TimeSpan.FromSeconds(Convert.ToDouble(d["duration"]));
         string color=Get(d,"transfer"),rate=Get(d,"mbps");
@@ -829,7 +898,7 @@ public partial class Studio {
     if(e.ContainsKey("stage")){
        string key=Get(e,"stage"),prefix=Get(e,"batch");
        Stage a=stages.FirstOrDefault(x=>x.step==key);
-       message=(a!=null?a.name:key=="hair"?"Background-assisted hair mask":key=="vr180"?"Extending SBS 180 edges":key=="mux"?"Joining batches and adding audio":key=="verify"?"Verifying video and stereo markers":key=="sheet"?"Building comparison":"Checking dependencies")+"   ·   "+Path.GetFileName(lastSource);
+       message=(a!=null?StageTitle(a):key=="hair"?"Background-assisted hair mask":key=="vr180"?"Extending SBS 180 edges":key=="mux"?"Joining batches and adding audio":key=="verify"?"Verifying video and stereo markers":key=="sheet"?"Building comparison":"Checking dependencies")+"   ·   "+Path.GetFileName(lastSource);
     }
     if(e.ContainsKey("log"))logfile=Get(e,"log");
     if(e.ContainsKey("progress")){
@@ -886,13 +955,14 @@ public partial class Studio {
       F("Start").Text=Get(d,"start");F("Length").Text=Get(d,"length");
       R((bool)d["preview"]?"Preview":"Full").IsChecked=true;
       SelectProfile(Get(d,"resolution"));
+      if(SelectedFormat.VR360)restoreAfterSphere=Get(d,"beforeSphere");
       RestoreCanvas(Get(d,"canvasMode"));
       autoName=!d.ContainsKey("autoName")||(bool)d["autoName"];
       if(!autoName)F("Label").Text=Get(d,"output_name");
       RefreshName();
       normalEncoder=Get(d,"encoder");normalAudio=Get(d,"audio");
       vrEncoder=Get(d,"vrEncoder");vrAudio=Get(d,"vrAudio");
-      LoadOutputMenus(SelectedFormat.VR180);
+      LoadOutputMenus(SelectedFormat.VR);
       if(d.ContainsKey("audio_index"))audioIndex=Convert.ToInt32(d["audio_index"]);
       if(d.ContainsKey("subtitle_index"))subIndex=Convert.ToInt32(d["subtitle_index"]);
       if(Get(d,"subtitle_file")!=""){subtitleFile=Get(d,"subtitle_file");subIndex=-2;}
@@ -958,7 +1028,7 @@ public partial class Studio {
        autoName=false;B("AutoName").IsEnabled=true;F("Label").ToolTip=OutputName();message="";Update();
     };
     F("Label").LostKeyboardFocus+=(o,e)=>{if(String.IsNullOrWhiteSpace(F("Label").Text))UseAutoName();else RefreshName();};
-    F("Source").TextChanged+=(o,e)=>{sourceTransfer="";sourceHdr10=false;UseAutoName();audioIndex=0;subIndex=-1;subtitleFile="";FillTracks(null);Q<Image>("GradeImage").Source=null;Q<StackPanel>("GradeSample").Visibility=Visibility.Collapsed;};
+    F("Source").TextChanged+=(o,e)=>{SourceChanged();UseAutoName();audioIndex=0;subIndex=-1;subtitleFile="";FillTracks(null);Q<Image>("GradeImage").Source=null;Q<StackPanel>("GradeSample").Visibility=Visibility.Collapsed;};
     foreach(var name in new[]{"Source","Start"})F(name).TextChanged+=(o,e)=>{if(autoName)RefreshName();message="";Schedule();};
     foreach(var name in new[]{"Dest","Length"})F(name).TextChanged+=(o,e)=>{if(autoName)RefreshName();message="";Update();};
     foreach(var name in new[]{"Preview","Full"})R(name).Checked+=(o,e)=>{if(autoName)RefreshName();message="";Schedule();};
@@ -968,7 +1038,7 @@ public partial class Studio {
  }
  void Tune(){
     Go(1);
-    if(!SelectedFormat.VR180)return;
+    if(!SelectedFormat.VR)return;
     ((RadioButton)Q<StackPanel>("StageList").Children[Array.FindIndex(stages,x=>x.step=="encode")]).IsChecked=true;
     Q<ScrollViewer>("StageScroll").ScrollToBottom();
  }

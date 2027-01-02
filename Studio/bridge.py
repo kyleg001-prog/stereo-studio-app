@@ -79,6 +79,7 @@ def batch_frame(part,number,offset=0):
             raise ValueError('Invalid stereo batch format.')
         if fmt.anaglyph:mode='anaglyph'
         if fmt.vr180:mode='vr180'
+        if fmt.vr360:mode='vr360'
         rate=v.average_rate
         frame=batch_sample(video,b-a)
         idx=a+round(frame.pts*frame.time_base*rate)
@@ -95,6 +96,7 @@ def batch_frame(part,number,offset=0):
         return buf.getvalue(),meta+'    ·    '+fmt.layout,mode
 
 def convert_to_sdr(fmt,settings):
+    if fmt.vr360:return 1
     if fmt.vr180:return settings.get('vr_hdr_to_sdr',1)
     return settings.get('hdr_to_sdr',0)
 
@@ -107,11 +109,16 @@ def plan(req):
     if not (0<=start<=604800 and 0<=length<=86400):raise ValueError('Time selection outside the supported range.')
     fmt=output_format(req)
     if req['audio'] not in ('Auto','Mute','AAC stereo','Copy selected','Copy all tracks') and not (
-            fmt.vr180 and req['audio']=='Dolby Digital 5.1'):
+            fmt.vr and req['audio']=='Dolby Digital 5.1'):
         raise ValueError('Invalid audio mode.')
     st=src.stat()
     settings=dict(path=str(src),sig=[st.st_size,st.st_mtime_ns],start=start,length=length,audio=req['audio'])
     encoder=req.get('encoder','nvenc')
+    if fmt.vr360:
+        if encoder!='nvenc' or req.get('native_4k_fast'):
+            raise ValueError('SBS 360 uses native 4K with H.264 NVENC.')
+        if req.get('subtitle_file') or req.get('subtitle_index',-1)!=-1:
+            raise ValueError('Turn off subtitle burn-in for SBS 360.')
     if encoder not in ENCODERS or (fmt.separate and encoder!='nvenc'):
         raise ValueError('Choose a supported video encoder for this output.')
     if encoder!='nvenc':settings['encoder']=encoder
@@ -138,7 +145,9 @@ def plan(req):
     work=canvas(req)
     if work.scale==2:settings['native_4k']=True
     if work.fast:settings['native_4k_fast']=True
+    if fmt.vr360:settings.update(target_mbps=24,quality=16)
     for stage in schema():
+        if fmt.vr360 and stage['step']!='scan':continue
         for meta in stage['settings']:
             name=meta['key']
             if name in ('vr_edge','vr_fov') and not fmt.vr180:continue
@@ -203,7 +212,7 @@ def inspect(req):
     send(peak=peak,mastering=info['hdr'].get('mastering',0),cll=info['hdr'].get('cll',0),
          thumb=base64.b64encode(buf.getvalue()).decode('ascii'),rate=round(fps,3),
          codec=info['codec'],transfer=info['transfer'],hdr10=info['hdr10_compatible'],mbps=round(info['bitrate']/1e6,2),
-         combined=info['combined'],width=info['w'],height=info['h'],
+         panorama=info['panorama'],aspect=info['aspect'],combined=info['combined'],width=info['w'],height=info['h'],
          duration=info['duration'],audio=info['audio'] or 'Silent',
          audioTracks=info['audio_tracks'],subtitleTracks=info['subtitle_tracks'])
 

@@ -26,7 +26,7 @@ def cleanup(root):
     if scratch.resolve()!=root.resolve()/'scratch' or not re.fullmatch('[a-f0-9]{24}',root.name):
         raise RuntimeError('Unrecognized scratch folder.')
     for p in scratch.iterdir():
-        if p.name in ('hair.tmp','hair.npz','hair.done','surround.npy'):
+        if p.name in ('hair.tmp','hair.npz','hair.done','surround.npy','radial.npy','radial-range.npy'):
             p.unlink()
             continue
         if re.fullmatch(r'(?:(?:rgb|hdr|alpha|holes|gray|avoid|exact|refined|map-\d+|pending)\.npy|found-\d+\.npz|motion\.npz|encoded\.(?:mkv|mvc|264|hevc)|stereo\.jpg|multi\.cfg|coverage\.csv|state\.json)',p.name):
@@ -54,7 +54,7 @@ class Runner:
         elif self.cfg.get('resolution','1080p')!='1080p':tag+=' - 1080p'
         self.fmt=fmt
         self.ai_edges=fmt.vr180 and settings.get('vr_edge',0)==2
-        layout='SBS_180' if fmt.vr180 else fmt.layout
+        layout=fmt.layout.replace(' ','_') if fmt.vr else fmt.layout
         self.out=dest/(output_name or (source.stem+' - '+label+' - '+tag+' - '+key[:7]+' '+layout+'.'+fmt.container))
         self.prefix=''
         self.frame_hint=0
@@ -144,7 +144,7 @@ class Runner:
         self.forecast.plan(n,len(runs))
         self.first_batch=runs[0][1]
         self.prefix=f'1/{len(runs)}'
-        if any(not (root/f'boxes-{x}.json').exists() for x in edges[:-1]):
+        if not self.fmt.vr360 and any(not (root/f'boxes-{x}.json').exists() for x in edges[:-1]):
             self.launch(SETUP_STAGES[1],0,n)
         self.progress(2)
         parts=[]
@@ -170,12 +170,13 @@ class Runner:
                     h,w=self.canvas.size
                     need+=h*w*6*(b-a)
                 if shutil.disk_usage(root).free<need:raise OSError(f'Need {need/2**30:.1f} GiB free on {root.drive}. Resume with the same settings.')
-            for j,step in enumerate(BATCH_STAGES):
+            stages=('depth','encode') if self.fmt.vr360 else BATCH_STAGES
+            for j,step in enumerate(stages):
                 if j<completed:continue
                 self.launch(step,a,b)
                 save(marker,[a,b,j+1])
                 self.tick(step,a,b,finished=True)
-            self.launch('sheet',a,b)
+            if not self.fmt.vr360:self.launch('sheet',a,b)
             if self.fmt.layout=='MVC':
                 # The .264 rename commits the pair. A retry after moving the
                 # dependent view can still publish the saved base view.

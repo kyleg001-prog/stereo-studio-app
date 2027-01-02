@@ -18,6 +18,7 @@ NATIVE=(.080,.305,.014,.041,4.05,.088)
 FAST=(*NATIVE[:4],.27,NATIVE[5])
 
 def profile(cfg):
+    if cfg.get('resolution')=='4K-vr360':return 'sphere'
     return 'fast' if cfg.get('native_4k_fast') else 'native' if cfg.get('native_4k') else 'hd'
 
 def encode_mode(cfg):
@@ -27,8 +28,9 @@ class Forecast:
     """Read only local timing metadata. Never change a render's checkpoint identity."""
     def __init__(self,cfg,job,batches):
         self.mode=profile(cfg)
-        rates=list({'native':NATIVE,'fast':FAST,'hd':WEIGHTS}[self.mode])
+        rates=list({'sphere':(.30,0,0,0,0,.08),'native':NATIVE,'fast':FAST,'hd':WEIGHTS}[self.mode])
         self.startup=list(STARTUP)
+        if self.mode=='sphere':self.startup=[13,0,0,0,0,5]
         if cfg.get('hair_assist'):
             rates[3]+=.18 if self.mode=='hd' else .52
             self.startup[3]+=4
@@ -93,7 +95,7 @@ class Forecast:
         return sum(self.rates)*frames+sum(self.startup)*count
 
     def setup(self,stage,first,elapsed):
-        faces=1+self.total*.012
+        faces=0 if self.mode=='sphere' else 1+self.total*.012
         scan=(2+self.total*.012) if stage=='scan' else 0
         delay=max(1,(scan if scan else faces)-elapsed)+(faces if scan else 0)
         return dict(progress=0 if scan else 1,batchPercent=0,

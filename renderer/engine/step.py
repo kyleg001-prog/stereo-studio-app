@@ -73,6 +73,11 @@ def main():
     from context_v9 import A,B,edges,info,SRC,temp,OUTPUT
     if OUTPUT.separate:import multiview
     if media.signature(SRC)!=info['sig']:raise ValueError('Source changed. Start a new job.')
+    if OUTPUT.vr360 and task in ('depth','encode'):
+        import vr360
+        if task=='depth':vr360.depth()
+        else:vr360.encode()
+        return
     if task=='faces':
         import v5_probe as p
         p.first=0;p.stop=B

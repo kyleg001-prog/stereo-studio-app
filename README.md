@@ -6,7 +6,7 @@ After camera alignment, nearby frames from the same shot are checked for a clear
 
 ## Start here
 
-For the desktop application, extract the complete **Stereo Studio 0.9.12 Windows x64** release. Each installation folder remembers its own settings and batch preview. A new copy ignores the old shared profile. To reuse an installed engine, select its folder on **System**.
+For the desktop application, extract the complete **Stereo Studio 0.9.13 Windows x64** release. Each installation folder remembers its own settings and batch preview. A new copy ignores the old shared profile. To reuse an installed engine, select its folder on **System**.
 
 Source builds use the same files. To enable optional multiview setup in a source build, copy `renderer/multiview-encoders.zip` from the matching release before running setup, or clear **Include H.264 MVC and MV-HEVC tools**. Standard packed formats need only the core runtime.
 
@@ -26,6 +26,7 @@ Choose **Output type** on **Convert**, then pick a **Resolution**. Only matching
 | SBS | 1080p Full | MKV 3840 × 1080 | 1920 × 1080 |
 | SBS | 4K Half | MKV 3840 × 2160 | 1920 × 2160 |
 | SBS 180 | HD or 4K | MP4 1920 × 960 or 3840 × 1920 | 960 × 960 or 1920 × 1920 |
+| SBS 360 | 4K | MP4 3840 × 1920 | 1920 × 1920 |
 | Top and Bottom | 1080p Half | MKV 1920 × 1080 | 1920 × 540 |
 | Top and Bottom | 1080p Full | MKV 1920 × 2160 | 1920 × 1080 |
 | Top and Bottom | 4K Half | MKV 3840 × 2160 | 3840 × 1080 |
@@ -46,6 +47,16 @@ Packed and per-eye dimensions appear just below the format selectors. Adjust for
 All three choices have separate checkpoints. The last choice is remembered. Both native modes keep source color and stereo projection at UHD resolution. Depth, face detection and motion analysis use lower-resolution inputs. Separation controls use 1080p-equivalent pixels to preserve relative depth. In **Native 4K**, ProPainter processes overlapping 960 × 544 source-resolution tiles where neighboring frames leave gaps. **Native 4K Fast** processes the reduced image once per temporal window, skipping windows with no unresolved gaps. The final blend is restricted to the exposed background. Neither mode changes the stored resolution of the selected profile.
 
 Native batches are capped at 800 frames. Reserve about 80 GiB of working space for SDR or 125 GiB for HDR10, plus room for parts and the final video. Timings from similar jobs help estimate the first batch. Scenes with many exposed edges can take considerably longer.
+
+**SBS 360**
+
+Use a monoscopic equirectangular panorama covering the entire sphere. When a 2:1 source has full spherical projection metadata, a notice appears above the source field and SBS 360 is selected automatically. You can still switch formats. For untagged panoramas, choose SBS 360 manually. A 2:1 frame alone cannot identify a panorama. Use SBS 180 for ordinary flat footage.
+
+Depth is estimated across six overlapping views and blended around the sphere. The renderer varies horizontal separation with distance up to 1.35°, reduces it near the poles and softens it during detected dissolves. It uses the original panorama across the wraparound seam. Flat-video edge extensions, foreground repair and subtitle burn-in are unavailable in this mode.
+
+SBS 360 writes a 3840 × 1920 MP4 at the source frame rate. Each eye occupies 1920 × 1920 pixels and expands to a full panorama in the player. Select 360° equirectangular and Left | Right. The automatic filename ends in `_SBS_360.mp4`. Players that do not infer projection from the name need manual selection.
+
+The fixed video profile uses H.264 NVENC, BT.709 SDR, CQ 16, a 24 Mbps target and 35 Mbps maximum. Color and scene-cut controls still apply, including HDR to SDR conversion for supported HDR sources. Audio options are shared with SBS 180. Silent sources remain silent.
 
 **SBS 180**
 

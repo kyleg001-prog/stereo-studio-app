@@ -136,6 +136,16 @@ Always try a short clip with your intended player.
 
 Multiview formats use dedicated CPU encoders. Audio can use stereo AAC or compatible source tracks. A lower CRF value targets higher quality.
 
+SBS 360
+
+Use a monoscopic equirectangular panorama covering the entire sphere. When a 2:1 source has full spherical projection metadata, a notice appears above the source field and SBS 360 is selected automatically. You can still switch formats. For untagged panoramas, choose SBS 360 manually. A 2:1 frame alone cannot identify a panorama. Use SBS 180 for ordinary flat footage.
+
+Depth is estimated across six overlapping views and blended around the sphere. The renderer varies horizontal separation with distance up to 1.35°, reduces it near the poles and softens it during detected dissolves. It uses the original panorama across the wraparound seam. Flat-video edge extensions, foreground repair and subtitle burn-in are unavailable in this mode.
+
+SBS 360 writes a 3840 × 1920 MP4 at the source frame rate. Each eye occupies 1920 × 1920 pixels and expands to a full panorama in the player. Select 360° equirectangular and Left | Right. The automatic filename ends in _SBS_360.mp4. Players that do not infer projection from the name need manual selection.
+
+The fixed video profile uses H.264 NVENC, BT.709 SDR, CQ 16, a 24 Mbps target and 35 Mbps maximum. Color and scene-cut controls still apply, including HDR to SDR conversion for supported HDR sources. Audio options are shared with SBS 180. Silent sources remain silent.
+
 SBS 180
 
 Choose SBS 180 on Convert, then choose 4K (3840 × 1920) or HD (1920 × 960). Adjust stage settings opens Stereo & encoding, where Horizontal field of view sets the width of the original image in the headset. Start at 100°. Lower it for a smaller picture or raise it for a wider one. The range is 65° to 120°.

@@ -53,3 +53,4 @@
 !/renderer/engine/v9full_layout.py
 !/renderer/engine/vr180.py
 !/renderer/engine/vr_stabilize.py
+!/renderer/engine/vr360.py

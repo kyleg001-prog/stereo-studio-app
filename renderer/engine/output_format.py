@@ -8,6 +8,7 @@ ENCODERS={'nvenc':'h264_nvenc','x264':'libx264','x265':'libx265'}
 class Canvas:
     scale: int
     fast: bool = False
+    spherical: bool = False
 
     @property
     def tiled(self):
@@ -23,9 +24,11 @@ class Canvas:
 
     @property
     def batch_limits(self):
+        if self.spherical:return (320,400)
         return (640,800) if self.scale==2 else (2750,3500)
 
     def space(self,count):
+        if self.spherical:return 3_200_000*count+2*2**30
         # RGB, matte, holes, avoidance, matched samples, depth and paint, plus headroom.
         return (90_000_000 if self.scale==2 else 19_000_000)*count+12*2**30
 
@@ -37,6 +40,7 @@ def canvas(cfg):
         raise ValueError('Native 4K requires a 4K output profile.')
     if not isinstance(fast,bool) or (fast and not enabled):
         raise ValueError('Native 4K Fast requires native 4K projection.')
+    if key=='4K-vr360':return Canvas(2,spherical=True)
     return Canvas(2 if enabled else 1,fast)
 
 @dataclass(frozen=True)
@@ -77,6 +81,14 @@ class OutputFormat:
         return self.layout=='SBS 180'
 
     @property
+    def vr360(self):
+        return self.layout=='SBS 360'
+
+    @property
+    def vr(self):
+        return self.vr180 or self.vr360
+
+    @property
     def stereo_mode(self):
         if self.anaglyph:return None
         return 'top_bottom' if self.stacked else 'left_right'
@@ -88,7 +100,9 @@ class OutputFormat:
     def matches(self,stream,container_metadata=None):
         if (stream.width,stream.height)!=(self.width,self.height):return False
         mode=stream.metadata.get('stereo_mode')
-        if self.vr180 and container_metadata is not None:
+        if self.vr and container_metadata is None:
+            if self.vr360!=(stream.metadata.get('PROJECTION')=='360'):return False
+        if self.vr and container_metadata is not None:
             mode=container_metadata.get('stereo_mode')
         if self.anaglyph:
             return mode in (None,'mono','0') and stream.metadata.get('ANAGLYPH')==self.layout
@@ -122,7 +136,9 @@ class OutputFormat:
               '-bufsize',f'{target+self.buffer_extra}M']
         # The joiner rebuilds timestamps in packet order. Never allow B frames.
         if encoder!='x265':args+=['-profile:v','high','-level:v',self.level]
-        if encoder=='nvenc':
+        if self.vr360:
+            args+=['-preset','p5','-rc','vbr','-cq','16','-b:v','24M']
+        elif encoder=='nvenc':
             args+=['-preset','p7','-tune','hq','-rc','vbr','-cq',str(cfg['quality']),
                    '-b:v',f'{target}M','-multipass','fullres','-rc-lookahead','24']
         else:
@@ -130,9 +146,11 @@ class OutputFormat:
             if encoder=='x265':
                 args+=['-x265-params','bframes=0:open-gop=0:pools=6:log-level=error']
             elif not self.anaglyph:args+=['-x264-params','frame-packing=4' if self.stacked else 'frame-packing=3']
+        if self.vr360:args+=['-metadata:s:v:0','PROJECTION=360']
         return args+['-metadata:s:v:0',self.marker]
 
 FORMATS={'1080p':OutputFormat(1920,1080,'4.1',1,1,2),
+         '4K-vr360':OutputFormat(3840,1920,'5.1',1,11,26,'SBS 360','mp4'),
          'HD-vr180':OutputFormat(1920,960,'4.1',1,1,2,'SBS 180','mp4'),
          '4K-vr180':OutputFormat(3840,1920,'5.1',2,4,4,'SBS 180','mp4'),
          '1080p-full':OutputFormat(3840,1080,'5.1',2,4,4,'Full-SBS'),

@@ -77,7 +77,7 @@ def vr_audio_label(track,mode='Auto'):
 
 def vr_audio_plan(info):
     cfg=info['cfg']
-    if not info['audio'] or cfg['audio'] not in ('Auto','Dolby Digital 5.1') or not output_format(cfg).vr180:return None
+    if not info['audio'] or cfg['audio'] not in ('Auto','Dolby Digital 5.1') or not output_format(cfg).vr:return None
     # Older resumable jobs predate the audio probe. Derive the same first choice.
     return info.get('vr_audio') or next(vr_audio_options(selected_audio(info)[0],cfg['audio']))
 
@@ -136,6 +136,8 @@ def audio_args(info,index=1):
 def check_export(info):
     cfg=info['cfg']
     fmt=output_format(cfg)
+    if fmt.vr360 and (abs(info['aspect']-2)>.02 or info.get('panorama')=='other'):
+        raise ValueError('SBS 360 requires a 2:1 monoscopic equirectangular panorama. Use SBS 180 for flat video.')
     if cfg.get('preserve_hdr'):
         if not info.get('hdr10_compatible') or fmt.separate or fmt.anaglyph or cfg.get('encoder')!='x265':
             raise ValueError('HDR preservation requires BT.2020 PQ 10-bit input and packed HEVC stereo output.')
@@ -144,7 +146,7 @@ def check_export(info):
         enc=subprocess.check_output(FF+['-encoders'],creationflags=subprocess.CREATE_NO_WINDOW)
         if b' '+codec.encode()+b' ' not in enc:raise ValueError('FFmpeg is missing '+codec+'. Choose another encoder.')
     if not info['audio']:return
-    auto=fmt.vr180 and cfg['audio'] in ('Auto','Dolby Digital 5.1')
+    auto=fmt.vr and cfg['audio'] in ('Auto','Dolby Digital 5.1')
     if not auto and not copying(info):return
     if fmt.layout=='MVC':
         for track in selected_audio(info):
@@ -156,7 +158,7 @@ def check_export(info):
         options=vr_audio_options(selected_audio(info)[0],cfg['audio']) if auto else [None]
         for i,plan in enumerate(options):
             if auto:info['vr_audio']=plan
-            flags=vr_mux_flags(info) if fmt.vr180 else []
+            flags=vr_mux_flags(info) if fmt.vr else []
             probe=Path(tmp)/f'probe-{i}.{fmt.container}'
             cmd=FF+audio_input(info)+audio_args(info,0)+flags+['-t','1','-map_metadata','-1',
                  '-map_chapters','-1',str(probe)]
@@ -203,6 +205,16 @@ def verify_audio(path,info):
             last[i]=p.pts
         if len(last)!=len(tracks):raise ValueError('An audio track is empty.')
 
+def panorama(frame,aspect):
+    # FFmpeg exposes both V1 and V2 projection tags as AVSphericalMapping.
+    # The first int32 is the projection enum. Zero is full equirectangular.
+    side={k.name:bytes(v)[:4] for k,v in frame.side_data.items() if k.name in ('SPHERICAL','STEREO3D')}
+    if side.get('STEREO3D',bytes(4))!=bytes(4):
+        raise ValueError('Choose a monoscopic video. The source already contains stereo views.')
+    if 'SPHERICAL' not in side:return 'unknown'
+    if side['SPHERICAL']==bytes(4) and abs(aspect-2)<=.02:return '360'
+    return 'other'
+
 def inspect(path,start=0,seconds=0):
     p=Path(path).resolve(strict=True)
     if not p.is_file() or p.suffix.lower() not in ('.mkv','.mp4','.mov','.m4v','.avi','.webm'):
@@ -219,7 +231,7 @@ def inspect(path,start=0,seconds=0):
         if f.rotation or f.interlaced_frame:
             raise ValueError('Convert rotated or interlaced footage to upright progressive video first.')
         mode=transfer(f)
-        if v.metadata.get('stereo_mode','mono') not in ('mono','0'):
+        if v.metadata.get('stereo_mode',c.metadata.get('stereo_mode','mono')) not in ('mono','0'):
             raise ValueError('Please choose a 2D source.')
         sar=v.sample_aspect_ratio or 1
         bitrate=v.bit_rate or c.bit_rate or (round(p.stat().st_size*8e6/c.duration) if c.duration else 0)
@@ -227,7 +239,7 @@ def inspect(path,start=0,seconds=0):
                     transfer=mode,hdr=bt2390.metadata(f) if mode!='SDR' else {},codec=v.codec_context.name,bitrate=bitrate,combined=not bool(v.bit_rate),
                     hdr10_compatible=hdr10.compatible(f),hdr10_tags=hdr10.metadata(f) if mode=='PQ' else {},
                     limit=round(fps*seconds),origin=f.time,delay=f.time-(c.start_time or 0)/1e6,
-                    w=f.width,h=f.height,aspect=float(f.width*sar/f.height),
+                    w=f.width,h=f.height,panorama=panorama(f,float(f.width*sar/f.height)),aspect=float(f.width*sar/f.height),
                     audio_tracks=tracks(c.streams.audio),subtitle_tracks=tracks(c.streams.subtitles),
                     audio=c.streams.audio[0].codec_context.name if c.streams.audio else None,
                     duration=(c.duration or 0)/1e6)
@@ -279,15 +291,32 @@ def frames(info,start,stop,w,h,wide=None):
 def scan(info,notify):
     sensitivity=info["cfg"]["cut_sensitivity"]
     from scipy.ndimage import median_filter
+    from collections import deque
+    radius=max(4,round(float(Fraction(info['rate']))*.5))
+    history=deque(maxlen=2*radius+1) if output_format(info['cfg']).vr360 else None
+    transitions=[]
     d=[];jump=[];prev=older=None
     for i,f in enumerate(decode(info)):
         im=rgb(f,144,80,info.get('transfer','SDR'),'FAST_BILINEAR')
+        if history is not None:
+            # A dissolve's midpoint approximates a blend of distinct endpoints.
+            history.append(cv2.resize(im,(64,32),interpolation=cv2.INTER_AREA).astype('f'))
+            if len(history)==history.maxlen:
+                dist=np.abs(history[-1]-history[0]).mean()
+                if dist>22:
+                    err=np.abs(.5*(history[0]+history[-1])-history[radius]).mean()/dist
+                    if err<.24:
+                        center=i-radius
+                        if not transitions or center-transitions[-1][0]>2*radius:
+                            transitions.append((center,err))
+                        elif err<transitions[-1][1]:transitions[-1]=(center,err)
         def delta(other):
             return 0. if other is None else sum(cv2.mean(cv2.absdiff(other,im))[:3])/3
         d.append(delta(prev));jump.append(delta(older))
         older,prev=prev,im
         if i%1200==0:notify(f'Checking timing and scene changes  ·  {i:,} frames')
         if len(d)==info['limit']:break
+    if history is not None:info['dissolves']=[k for k,_ in transitions]
     n=len(d)
     if n<8:raise ValueError('Select at least eight frames within the video.')
     d=np.array(d)*sensitivity
@@ -318,7 +347,7 @@ def mux(info,parts,dest):
     cmd+=['-map','0:v:0']
     if info['audio']:cmd+=audio_args(info)
     cmd+=['-map_metadata','-1','-map_chapters','-1','-c:v','copy']
-    if fmt.vr180:
+    if fmt.vr:
         # Use exact MP4 ticks across batch boundaries.
         scale=1000 if fps.denominator==1 else 1
         clock=fps.numerator*scale
@@ -353,9 +382,9 @@ def verify(path,info,n,final=False,notify=None):
     with av.open(str(path)) as c:
         v=c.streams.video[0]
         codec='hevc' if info['cfg'].get('encoder')=='x265' else 'h264'
-        if final and fmt.vr180 and 'mp4' not in c.format.name.split(','):
-            raise ValueError('Expected an MP4 container for SBS 180.')
-        if not fmt.matches(v,c.metadata if final and fmt.vr180 else None) or v.codec_context.name!=codec:
+        if final and fmt.vr and 'mp4' not in c.format.name.split(','):
+            raise ValueError('Expected an MP4 container for VR output.')
+        if not fmt.matches(v,c.metadata if final and fmt.vr else None) or v.codec_context.name!=codec:
             raise ValueError(f'Expected {fmt.width} × {fmt.height} left-first {codec.upper()} {fmt.layout} video.')
         preserve=info['cfg'].get('preserve_hdr')
         if preserve and (v.codec_context.profile!='Main 10' or (v.color_trc,v.color_primaries,v.colorspace)!=(16,9,9)):
