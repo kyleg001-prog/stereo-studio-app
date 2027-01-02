@@ -31,6 +31,8 @@ def tracks(streams):
             label.append(str(s.codec_context.channels)+' ch')
         label.append(s.metadata.get('title','').strip())
         result.append(dict(index=i,codec=codec,channels=s.codec_context.channels if s.type=='audio' and s.codec_context else None,
+                           profile=s.codec_context.profile if s.type=='audio' and s.codec_context else None,
+                           layout=s.codec_context.layout.name if s.type=='audio' and s.codec_context else None,
                            sample_rate=s.codec_context.sample_rate if s.type=='audio' and s.codec_context else None,
                            language=s.metadata.get('language',''),title=s.metadata.get('title',''),
                            supported=s.type=='audio' or codec in TEXT|BITMAP,label='  ·  '.join(x for x in label if x)))
@@ -43,14 +45,59 @@ def select_audio(info,cfg):
     elif 0<=i<len(audio):info['audio']=audio[i]['codec']
     else:raise ValueError('Selected audio track is unavailable. Inspect the source again.')
 
+def vr_audio_options(track,mode='Auto'):
+    """Preserve the selected mix and avoid synthesizing extra channels."""
+    codec=track['codec']
+    channels=track.get('channels') or 0
+    rate=track.get('sample_rate')
+    profile=track.get('profile')
+    dolby=mode=='Dolby Digital 5.1'
+    if (not dolby or codec=='ac3') and rate in (32000,44100,48000) and 1<=channels<=6 and (
+            codec=='ac3' or (codec=='aac' and profile in (None,'LC','AAC LC')) or
+            (codec in ('mp3','mp3float') and channels<=2)):
+        yield dict(copy=True,codec=codec,channels=channels,rate=rate)
+    if channels>2 or dolby:
+        count=min(channels or 2,6)
+        layouts={1:('mono',),2:('stereo',),3:('3.0','2.1','3.0(back)'),4:('4.0','quad','quad(side)','3.1'),
+                 5:('5.0','5.0(side)','4.1'),6:('5.1','5.1(side)')}[count]
+        layout=track.get('layout')
+        yield dict(copy=False,codec='ac3',channels=count,rate=48000,
+                   layout=layout if layout in layouts else layouts[0],bitrate={1:'192k',2:'256k'}.get(count,'640k'))
+    if dolby:return
+    mono=channels==1
+    yield dict(copy=False,codec='aac',channels=1 if mono else 2,rate=48000,
+               layout='mono' if mono else 'stereo',bitrate='128k' if mono else '192k')
+
+def vr_audio_label(track,mode='Auto'):
+    plan=next(vr_audio_options(track,mode))
+    codec={'ac3':'Dolby Digital','aac':'AAC','mp3float':'MP3'}.get(plan['codec'],plan['codec'].upper())
+    n=plan['channels']
+    size={1:'mono',2:'stereo',6:'5.1'}.get(n,f'{n} ch')
+    return ('Copy ' if plan['copy'] else 'Convert to ')+codec+' '+size
+
+def vr_audio_plan(info):
+    cfg=info['cfg']
+    if not info['audio'] or cfg['audio'] not in ('Auto','Dolby Digital 5.1') or not output_format(cfg).vr180:return None
+    # Older resumable jobs predate the audio probe. Derive the same first choice.
+    return info.get('vr_audio') or next(vr_audio_options(selected_audio(info)[0],cfg['audio']))
+
 def copying(info):
-    return info['cfg']['audio'] in ('Copy selected','Copy all tracks')
+    cfg=info['cfg']
+    if cfg['audio'] in ('Copy selected','Copy all tracks'):return True
+    plan=vr_audio_plan(info)
+    return bool(plan and plan['copy'])
 
 MVC_AUDIO={'aac':('A_AAC','aac'),'ac3':('A_AC3','ac3'),'dca':('A_DTS','dts'),'dts':('A_DTS','dts')}
 
 def selected_audio(info):
     tracks=info['audio_tracks']
     return tracks if info['cfg']['audio']=='Copy all tracks' else [tracks[info['cfg'].get('audio_index',0)]]
+
+def vr_mux_flags(info):
+    # Carry stereo side data into st3d. TrueHD additionally requires FFmpeg's
+    # experimental MP4 muxer support. Apply the same policy to the audio probe.
+    truehd=info['audio'] and copying(info) and any(t['codec']=='truehd' for t in selected_audio(info))
+    return ['-strict','experimental' if truehd else 'unofficial']
 
 def audio_input(info):
     if copying(info):
@@ -75,6 +122,12 @@ def audio_args(info,index=1):
                 args += [f'-metadata:s:a:{i}','handler_name='+track['title']]
         # Discard packets from before a preview seek without decoding the track.
         return args+['-c:a','copy','-copypriorss:a','0']
+    plan=vr_audio_plan(info)
+    if plan:
+        track=selected_audio(info)[0]
+        if track.get('language'):args+=['-metadata:s:a:0','language='+track['language']]
+        return args+['-c:a',plan['codec'],'-channel_layout:a',plan['layout'],
+                     '-ar',str(plan['rate']),'-b:a',plan['bitrate']]
     if (cfg['audio']=='Auto' and info['audio']=='aac' and not output_format(cfg).separate
             and not info['offset'] and abs(info['delay'])<.001):
         return args+['-c:a','copy']
@@ -90,20 +143,36 @@ def check_export(info):
         codec=ENCODERS[cfg.get('encoder','nvenc')]
         enc=subprocess.check_output(FF+['-encoders'],creationflags=subprocess.CREATE_NO_WINDOW)
         if b' '+codec.encode()+b' ' not in enc:raise ValueError('FFmpeg is missing '+codec+'. Choose another encoder.')
-    if not (info['audio'] and copying(info)):return
+    if not info['audio']:return
+    auto=fmt.vr180 and cfg['audio'] in ('Auto','Dolby Digital 5.1')
+    if not auto and not copying(info):return
     if fmt.layout=='MVC':
         for track in selected_audio(info):
             if track['codec'] not in MVC_AUDIO or track['sample_rate']!=48000:
                 raise ValueError('MVC copying supports 48 kHz AAC, AC-3 or DTS. Choose MKV or AAC stereo instead.')
         return
-    # Check the actual muxer/stream combination before starting depth inference.
+    # Probe the actual muxer before depth inference. Explicit copy stays strict.
     with tempfile.TemporaryDirectory() as tmp:
-        cmd=FF+audio_input(info)+audio_args(info,0)+['-t','1','-map_metadata','-1',
-             '-map_chapters','-1',str(Path(tmp)/('probe.'+fmt.container))]
-        result=subprocess.run(cmd,capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
-        if result.returncode:
-            raise ValueError('Cannot copy this audio to '+fmt.container.upper()+
-                '. Choose another track, MKV or AAC stereo. '+result.stderr.decode(errors='replace')[-350:])
+        options=vr_audio_options(selected_audio(info)[0],cfg['audio']) if auto else [None]
+        for i,plan in enumerate(options):
+            if auto:info['vr_audio']=plan
+            flags=vr_mux_flags(info) if fmt.vr180 else []
+            probe=Path(tmp)/f'probe-{i}.{fmt.container}'
+            cmd=FF+audio_input(info)+audio_args(info,0)+flags+['-t','1','-map_metadata','-1',
+                 '-map_chapters','-1',str(probe)]
+            result=subprocess.run(cmd,capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
+            if result.returncode:
+                reason=result.stderr.decode(errors='replace')[-350:]
+                continue
+            if auto:
+                try:verify_audio(probe,info)
+                except (ValueError,av.error.FFmpegError) as exc:
+                    reason=str(exc)
+                    continue
+            return
+        if auto:raise ValueError('Cannot export the selected audio. Choose another track or Mute. '+reason)
+        raise ValueError('Cannot copy this audio to '+fmt.container.upper()+
+            '. Choose another track, MKV or AAC stereo. '+reason)
 
 def verify_audio(path,info):
     with av.open(str(path)) as c:
@@ -121,6 +190,11 @@ def verify_audio(path,info):
                     ref.get('channels') and a.codec_context.channels!=ref['channels']):
                     raise ValueError('Copied audio codec, sample rate or channel count changed.')
         elif len(tracks)!=1:raise ValueError('Expected one audio track.')
+        elif vr_audio_plan(info):
+            plan=vr_audio_plan(info)
+            audio=tracks[0].codec_context
+            if (audio.name,audio.channels,audio.sample_rate)!=(plan['codec'],plan['channels'],plan['rate']):
+                raise ValueError('The exported audio does not match the planned codec, channel count or rate.')
         last={}
         for p in c.demux(*tracks):
             if p.pts is None or not p.size:continue
@@ -236,16 +310,28 @@ def scan(info,notify):
 
 def mux(info,parts,dest):
     fps=Fraction(info['rate'])
+    fmt=output_format(info['cfg'])
     listing=parts[0].parent/'parts.txt'
     listing.write_text(''.join("file '"+p.name+"'\n" for p in parts),encoding='ascii')
     cmd=FF+['-n','-f','concat','-safe','1','-i',str(listing)]
     if info['audio']:cmd+=audio_input(info)
     cmd+=['-map','0:v:0']
     if info['audio']:cmd+=audio_args(info)
-    step=f'*1000*{fps.denominator}/{fps.numerator}'
-    ts=f'setts=pts=round(N{step}):dts=round(N{step}):duration=round((N+1){step})-round(N{step})'
-    cmd+=['-map_metadata','-1','-map_chapters','-1','-c:v','copy','-bsf:v',ts,
-          '-metadata:s:v:0',output_format(info['cfg']).marker,'-metadata','title='+info.get('output_title',Path(info['path']).stem),
+    cmd+=['-map_metadata','-1','-map_chapters','-1','-c:v','copy']
+    if fmt.vr180:
+        # Use exact MP4 ticks across batch boundaries.
+        scale=1000 if fps.denominator==1 else 1
+        clock=fps.numerator*scale
+        ticks=fps.denominator*scale
+        ts=f'setts=pts=N*{ticks}:dts=N*{ticks}:duration={ticks}:time_base=1/{clock}'
+        cmd+=vr_mux_flags(info)+['-video_track_timescale',str(clock),
+              '-movflags','+faststart+use_metadata_tags','-metadata',fmt.marker]
+        if info['cfg'].get('encoder')=='x265':cmd+=['-tag:v','hvc1']
+    else:
+        step=f'*1000*{fps.denominator}/{fps.numerator}'
+        ts=f'setts=pts=round(N{step}):dts=round(N{step}):duration=round((N+1){step})-round(N{step})'
+        cmd+=['-metadata:s:v:0',fmt.marker]
+    cmd+=['-bsf:v',ts,'-metadata','title='+info.get('output_title',Path(info['path']).stem),
           '-t',f"{float(info['edges'][-1]/fps):.8f}",str(dest)]
     subprocess.run(cmd,check=True,creationflags=subprocess.CREATE_NO_WINDOW)
 
@@ -267,7 +353,9 @@ def verify(path,info,n,final=False,notify=None):
     with av.open(str(path)) as c:
         v=c.streams.video[0]
         codec='hevc' if info['cfg'].get('encoder')=='x265' else 'h264'
-        if not fmt.matches(v) or v.codec_context.name!=codec:
+        if final and fmt.vr180 and 'mp4' not in c.format.name.split(','):
+            raise ValueError('Expected an MP4 container for SBS 180.')
+        if not fmt.matches(v,c.metadata if final and fmt.vr180 else None) or v.codec_context.name!=codec:
             raise ValueError(f'Expected {fmt.width} × {fmt.height} left-first {codec.upper()} {fmt.layout} video.')
         preserve=info['cfg'].get('preserve_hdr')
         if preserve and (v.codec_context.profile!='Main 10' or (v.color_trc,v.color_primaries,v.colorspace)!=(16,9,9)):

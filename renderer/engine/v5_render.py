@@ -29,7 +29,7 @@ def track_depth(depth,video):
         yield cv2.bilateralFilter(.5*(cur+backward[i]),5,.04,1.8)
 
 @torch.inference_mode()
-def pair(rgb,z,near_px=11.5,far_px=9.5,edge_layer=None,*,device='cuda',capture=None,wide=None):
+def pair(rgb,z,near_px=11.5,far_px=9.5,edge_layer=None,*,device='cuda',capture=None,wide=None,project=None):
     h,w=rgb.shape[:2]
     if (h,w)!=(HEIGHT,WIDTH):raise ValueError('Projection input does not match working resolution.')
     img=torch.as_tensor(rgb,device=device).permute(2,0,1)[None].float()
@@ -66,8 +66,12 @@ def pair(rgb,z,near_px=11.5,far_px=9.5,edge_layer=None,*,device='cuda',capture=N
         view=F.grid_sample(img,grid[None],mode='bicubic',padding_mode='border',align_corners=True)
         if edge_layer is not None:view=edge_layer(view,reverse)
         views.append(view[:,:,CROP_Y:-CROP_Y,CROP_X:-CROP_X])
-    eyes=F.interpolate(torch.cat(views),OUTPUT.eye_size,mode='bicubic',align_corners=False,antialias=True)
-    if capture is not None:capture(eyes)
+    if OUTPUT.vr180:
+        if project is None:raise ValueError('SBS 180 requires projected stereo views.')
+        eyes=project(torch.cat(views),capture)
+    else:
+        eyes=F.interpolate(torch.cat(views),OUTPUT.eye_size,mode='bicubic',align_corners=False,antialias=True)
+        if capture is not None:capture(eyes)
     packed=OUTPUT.combine(eyes)
     if wide is not None:
         return packed.mul_(257).round_().clamp_(0,65535).permute(1,2,0).contiguous().cpu().numpy().astype('<u2')

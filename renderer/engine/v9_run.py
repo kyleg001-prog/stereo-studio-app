@@ -19,6 +19,14 @@ def render(overlap=False):
         edits=load()
     paint,holes,rgb,matte=[arr(k) for k in ('exact','holes','rgb','alpha')]
     hdr=arr('hdr') if CFG.get('preserve_hdr') else None
+    project=None
+    if OUTPUT.vr180:
+        from vr180 import Projector
+        edge=CFG.get('vr_edge',0)
+        projector=Projector(OUTPUT.height,info['aspect'],CFG['vr_fov'],CANVAS.size,CANVAS.crop,'cuda',edge)
+        surround=arr('surround') if edge==2 else None
+        def project(views,capture):
+            return projector(views,surround[i] if surround is not None else None,capture)
     if OUTPUT.separate:
         pipe=multiview.encoder(OUTPUT,CFG,FPS,V,N)
     else:
@@ -62,7 +70,7 @@ def render(overlap=False):
             save_eyes=OUTPUT.anaglyph and i==N//2
             result=model.render(rgb[i].copy(),d,repair=repair,hair=edits[i] if edits is not None else None,
                                 capture=capture if save_eyes or captions.cues else None,
-                                wide=cuda(hdr[i].copy()) if hdr is not None else None)
+                                wide=cuda(hdr[i].copy()) if hdr is not None else None,project=project)
             if result.shape!=(OUTPUT.height,OUTPUT.width,3) or result.dtype!=(np.uint16 if hdr is not None else np.uint8):
                 raise ValueError('Packed frame does not match the selected output format.')
             if OUTPUT.separate and i==N//2:

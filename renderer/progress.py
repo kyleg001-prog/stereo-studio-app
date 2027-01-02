@@ -34,6 +34,10 @@ class Forecast:
             self.startup[3]+=4
         if self.mode=='hd' and cfg.get('resolution','').startswith('4K'):
             rates[-1]=NATIVE[-1]
+        vr=cfg.get('resolution','').endswith('-vr180')
+        if vr:
+            if cfg.get('vr_edge',0)==2:rates[4]+=.17
+            rates[5]+=.02
         self.samples=[[] for _ in STAGES]
         self.previous=[[] for _ in STAGES]
         # The batch limits and stage sequence are shared with the renderer.
@@ -46,6 +50,8 @@ class Forecast:
                 root=file.parent
                 other=json.loads((root/'request.json').read_text())
                 if profile(other)!=self.mode:continue
+                if vr!=other.get('resolution','').endswith('-vr180'):continue
+                if vr and other.get('vr_edge')!=cfg.get('vr_edge',0):continue
                 if bool(other.get('v10_depth'))!=bool(cfg.get('v10_depth')):continue
                 if bool(other.get('hair_assist'))!=bool(cfg.get('hair_assist')):continue
                 source=root/'source.json'
@@ -155,8 +161,13 @@ def estimate(hist,index,start,end,total,fraction,elapsed):
                 batchSeconds=round(remaining) if ready else -1,
                 totalSeconds=round(remaining+(total-end)*sum(rates)+total*.004) if ready else -1)
 
-def fraction_from_log(index,lines,start,end,elapsed,hair=False):
+def fraction_from_log(index,lines,start,end,elapsed,hair=False,surround=0):
     for line in reversed(lines):
+        if surround and line.startswith('VR180 '):
+            if line=='VR180 READY':return surround
+            fields=line.split()
+            if len(fields)==3 and all(v.isdecimal() for v in fields[1:]) and int(fields[2]):
+                return surround*min(1,int(fields[1])/int(fields[2]))
         if hair and index==3:
             if line.startswith('masks ready'):return .85
             match=re.fullmatch(r'HAIR (\d+) (\d+)',line)
@@ -165,9 +176,9 @@ def fraction_from_log(index,lines,start,end,elapsed,hair=False):
                 return .75*min(1,pos)+.10*max(0,min(1,pos-1))
         if index==4 and line.startswith('PAINT_WORK '):
             m=re.fullmatch(r'PAINT_WORK (\d+) (\d+)',line)
-            if m and int(m[2]):return int(m[1])/int(m[2])
+            if m and int(m[2]):return surround+(1-surround)*int(m[1])/int(m[2])
         m=re.match(r'PROGRESS (\d+)$',line)
-        if m:return int(m[1])/(end-start)
+        if m:return surround+(1-surround)*int(m[1])/(end-start)
         if index==0:
             m=re.search(r'map ready: \d+\.\.(\d+)',line)
             if m:return (int(m[1])-start)/(end-start)
@@ -181,7 +192,7 @@ def fraction_from_log(index,lines,start,end,elapsed,hair=False):
                 return .85+.15*pos if hair else pos
         if index==4:
             m=re.match(r'[\d.]+ \d+ (\d+) .* pairs ',line)
-            if m:return int(m[1])/(end-start)
+            if m:return surround+(1-surround)*int(m[1])/(end-start)
     # The original alignment worker emits no intermediate frame counts.
     return min(.9,elapsed/(WEIGHTS[index]*(end-start))) if index==2 else 0
 

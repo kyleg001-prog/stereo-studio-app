@@ -35,9 +35,14 @@ class DesktopRunner(Runner):
         send(batch=self.prefix,**stats)
     def launch(self,step,a,b):
         self.show_hair=step=='recover' and self.cfg.get('hair_assist') and not (self.job/'scratch'/'hair.done').is_file()
-        send(stage='hair' if self.show_hair else step,batch=self.prefix,log=str(self.job/'render.log'))
+        self.show_surround=step=='paint' and self.ai_edges
+        send(stage='hair' if self.show_hair else 'vr180' if self.show_surround else step,batch=self.prefix,log=str(self.job/'render.log'))
         super().launch(step,a,b)
     def tick(self,step,a,b,lines=(),finished=False):
+        if getattr(self,'show_surround',False) and (finished or any(
+                line.startswith(('VR180 READY','PAINT_WORK ')) or ' pairs ' in line for line in lines)):
+            self.show_surround=False
+            send(stage='paint',batch=self.prefix)
         if self.show_hair and (self.job/'scratch'/'hair.done').is_file():
             self.show_hair=False
             send(stage='recover',batch=self.prefix)
@@ -47,7 +52,7 @@ class DesktopRunner(Runner):
         try:
             if self.fmt.separate:
                 image=(self.job/'scratch'/'stereo.jpg').read_bytes()
-                meta=f'Batch {self.prefix}    Â·    Frame {a+(b-a)//2:,}    Â·    {self.fmt.layout} input views'
+                meta=f'Batch {self.prefix}    ·    Frame {a+(b-a)//2:,}    ·    {self.fmt.layout} input views'
                 mode='left_right'
             else:image,meta,mode=batch_frame(part,self.prefix,self.cfg['start'])
             if self.fmt.anaglyph:
@@ -73,11 +78,12 @@ def batch_frame(part,number,offset=0):
         if fmt is None:
             raise ValueError('Invalid stereo batch format.')
         if fmt.anaglyph:mode='anaglyph'
+        if fmt.vr180:mode='vr180'
         rate=v.average_rate
         frame=batch_sample(video,b-a)
         idx=a+round(frame.pts*frame.time_base*rate)
         sec=int(offset+idx/rate)
-        meta=f'Batch {number}    Â·    {v.width} Ã— {v.height}    Â·    Frame {idx:,}    Â·    {sec//3600:02d}:{sec//60%60:02d}:{sec%60:02d}'
+        meta=f'Batch {number}    ·    {v.width} × {v.height}    ·    Frame {idx:,}    ·    {sec//3600:02d}:{sec//60%60:02d}:{sec%60:02d}'
         buf=io.BytesIO()
         if frame.color_trc==16:
             from renderer.engine import media
@@ -86,7 +92,11 @@ def batch_frame(part,number,offset=0):
             meta+='    ·    HDR10 (SDR preview)'
         else:image=frame.to_image()
         image.save(buf,format='JPEG',quality=96,subsampling=0)
-        return buf.getvalue(),meta+'    Â·    '+fmt.layout,mode
+        return buf.getvalue(),meta+'    ·    '+fmt.layout,mode
+
+def convert_to_sdr(fmt,settings):
+    if fmt.vr180:return settings.get('vr_hdr_to_sdr',1)
+    return settings.get('hdr_to_sdr',0)
 
 def plan(req):
     from renderer.engine import grading
@@ -96,7 +106,9 @@ def plan(req):
     start,length=req['start'],req['length']
     if not (0<=start<=604800 and 0<=length<=86400):raise ValueError('Time selection outside the supported range.')
     fmt=output_format(req)
-    if req['audio'] not in ('Auto','Mute','AAC stereo','Copy selected','Copy all tracks'):raise ValueError('Invalid audio mode.')
+    if req['audio'] not in ('Auto','Mute','AAC stereo','Copy selected','Copy all tracks') and not (
+            fmt.vr180 and req['audio']=='Dolby Digital 5.1'):
+        raise ValueError('Invalid audio mode.')
     st=src.stat()
     settings=dict(path=str(src),sig=[st.st_size,st.st_mtime_ns],start=start,length=length,audio=req['audio'])
     encoder=req.get('encoder','nvenc')
@@ -104,7 +116,7 @@ def plan(req):
         raise ValueError('Choose a supported video encoder for this output.')
     if encoder!='nvenc':settings['encoder']=encoder
     if req.get('preserve_hdr'):
-        if fmt.separate or fmt.anaglyph or req['settings'].get('hdr_to_sdr',0):
+        if fmt.separate or fmt.anaglyph or convert_to_sdr(fmt,req['settings']):
             raise ValueError('HDR10 preservation requires SBS or Top and Bottom with SDR conversion off.')
         settings.update(preserve_hdr=True,encoder='x265')
     if req.get('subtitle_file'):
@@ -129,14 +141,15 @@ def plan(req):
     for stage in schema():
         for meta in stage['settings']:
             name=meta['key']
-            if name=='hdr_to_sdr':continue  # Only the effective mode affects checkpoints.
+            if name in ('vr_edge','vr_fov') and not fmt.vr180:continue
+            if name in ('hdr_to_sdr','vr_hdr_to_sdr'):continue  # Only the effective mode affects checkpoints.
             if settings.get('preserve_hdr') and (name=='tone_method' or name.startswith(('rh_','bt_'))):continue
             optional=name in ('v10_depth','hair_assist') or (stage['step']=='scan' and name!='cut_sensitivity')
             neutral={'bt_saturation':1,'bt_display':0,'bt_input_ev':0}.get(name,meta['value'])
             if name.startswith('rh_'):
                 if settings.get('tone_method',0)!=0:continue
                 neutral=1 if name=='rh_saturation' else int(name[4:])
-            value=req['settings'].get(name,neutral) if optional else req['settings'][name]
+            value=req['settings'].get(name,neutral) if optional or name in ('vr_edge','vr_fov') else req['settings'][name]
             if type(value) not in (int,float) or not meta['minimum']<=value<=meta['maximum']:
                 raise ValueError('Out of range: '+name)
             if meta['integer'] and int(value)!=value:
@@ -178,12 +191,15 @@ def inspect(req):
     buf=io.BytesIO()
     cfg=req.get('settings',{})
     fmt=output_format(req)
-    if info['hdr10_compatible'] and not (cfg.get('hdr_to_sdr') or fmt.separate or fmt.anaglyph):
+    if info['hdr10_compatible'] and not (convert_to_sdr(fmt,cfg) or fmt.separate or fmt.anaglyph):
         raw=media.hdr10.grade(media.color.wide_rgb(frame,w,h),cfg)
         preview=media.color.mapped(raw,frame,'PQ',{},info['hdr'])
     else:preview=media.rgb(frame,w,h,info['transfer'],cfg=cfg,hdr=info['hdr'])
     Image.fromarray(preview).save(buf,format='JPEG',quality=90)
     peak=media.bt2390.source_peak(req.get('settings',{}),info['hdr'],info['transfer'])
+    for track in info['audio_tracks']:
+        track['vrAuto']=media.vr_audio_label(track)
+        track['vrDolby']=media.vr_audio_label(track,'Dolby Digital 5.1')
     send(peak=peak,mastering=info['hdr'].get('mastering',0),cll=info['hdr'].get('cll',0),
          thumb=base64.b64encode(buf.getvalue()).decode('ascii'),rate=round(fps,3),
          codec=info['codec'],transfer=info['transfer'],hdr10=info['hdr10_compatible'],mbps=round(info['bitrate']/1e6,2),

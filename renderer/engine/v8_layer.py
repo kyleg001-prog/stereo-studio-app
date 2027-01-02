@@ -33,7 +33,7 @@ class Outlines:
     def grid(self,offset,sign):
         return torch.stack(((self.x-sign*offset)*(2/(WIDTH-1))-1,self.y),-1)[None]
     @torch.inference_mode()
-    def render(self,rgb,d,inspect=False,prepare_only=False,repair=None,capture=None,wide=None,refine_depth=None,hair=None):
+    def render(self,rgb,d,inspect=False,prepare_only=False,repair=None,capture=None,wide=None,refine_depth=None,hair=None,project=None):
         x=torch.as_tensor(rgb,device='cuda').permute(2,0,1)[None].float()/255
         f,a=self.m.process(x)
         if refine_depth is not None:
@@ -99,6 +99,6 @@ class Outlines:
             composite=(top[:,:3]+under*(1-top[:,3:]))*255
             return torch.lerp(base,composite,amount)
         stat=torch.stack([a4.mean(),support.mean(),(support>.5).float().mean(),(gap*support).sum()/support.sum().clamp_min(1)])
-        result=pair(rgb,d,NEAR*SCALE,FAR*SCALE,edge_layer=layer,capture=capture,wide=wide)
+        result=pair(rgb,d,NEAR*SCALE,FAR*SCALE,edge_layer=layer,capture=capture,wide=wide,project=project)
         self.info.append(stat.cpu().numpy())
         return result

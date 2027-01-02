@@ -84,11 +84,11 @@ Output filename follows the source name and selected 3D type. For example, a ful
 
 About displays the application version and rendering components. System contains the installer, dependency check and installation guide.
 
-Video encoder appears next to Output filename for SBS, Top and Bottom and anaglyph MKV exports. NVENC (H.264) is the default. Choose x264 (H.264) or x265 (HEVC) for CPU encoding. All three still use CUDA for the stereo render. The CPU encoders use the quality slider as CRF and the displayed bitrate plus peak headroom as a ceiling. Lower CQ or CRF values target higher quality. Compare a short preview on your playback device before a long render. MVC, MV-HEVC and SVAF use their own video encoders.
+Video encoder appears next to Output filename for SBS 180 MP4 exports and for SBS, Top and Bottom and anaglyph MKV exports. NVENC (H.264) is the default. Choose x264 (H.264) or x265 (HEVC) for CPU encoding. All three still use CUDA for the stereo render. The CPU encoders use the quality slider as CRF and the displayed bitrate plus peak headroom as a ceiling. Lower CQ or CRF values target higher quality. Compare a short preview on your playback device before a long render. MVC, MV-HEVC and SVAF use their own video encoders.
 
 Under Audio output, choose Copy selected for one source track or Copy all tracks to preserve the original audio streams in source order. Copy modes pass encoded packets through without remixing or re-encoding. The final check verifies the track count, codecs, channel counts and packet timestamps. MKV is recommended for mixed codecs. MP4 accepts only compatible tracks. MVC copying supports 48 kHz AAC, AC-3 and DTS including DTS-HD MA. M2TS packaging uses elementary streams, so track titles and individual timing offsets may change. Clips cut on audio packet boundaries. Allow extra space for multichannel tracks and check playback on the target device. If the container rejects a track, choose MKV, another track or AAC stereo.
 
-Auto remains the default. It copies eligible AAC for packed MKV at the start of the source and otherwise converts the selected track to 48 kHz stereo AAC. AAC stereo forces conversion. Mute omits audio.
+SBS 180 defaults to Dolby Digital 5.1. Compatible AC-3 tracks are copied. Larger mixes are reduced to 5.1 and smaller mixes keep their channel count. New surround encodes use 640 kbps at 48 kHz. Dolby Digital does not preserve Atmos metadata. The Source audio label shows the planned output. Choose Auto to copy compatible AAC-LC or Dolby Digital up to 5.1 and MP3 mono or stereo at 32, 44.1 or 48 kHz. In Auto, other surround tracks, including TrueHD and DTS-HD, convert to 48 kHz Dolby Digital at 640 kbps with up to 5.1 channels. This loses height and object metadata such as Atmos. Other mono and stereo tracks convert to AAC at 128 or 192 kbps. Auto checks a short sample before rendering and can fall back to stereo AAC if surround conversion fails. The selected track and language stay the same. To avoid encoding when a compatible surround mix already exists, select that track. Copy selected and Copy all tracks force passthrough. Some players reject TrueHD in MP4. For other formats, Auto copies eligible AAC for packed MKV at the start of the source and otherwise converts the selected track to 48 kHz stereo AAC. AAC stereo forces conversion. Mute omits audio.
 
 Subtitles are off by default. Select an embedded text or Blu-ray PGS track, or click File next to Subtitles to choose a UTF-8 SRT, ASS, SSA or WebVTT (.vtt) file. You can also drop the subtitle file onto Studio with or after the video. External times start at the beginning of the source video, including when rendering a preview. Choose Off to remove captions. Text is restyled as centered white captions with a dark outline. PGS retains its authored positions. Burned-in captions cannot be turned off during playback. Start at Screen (0). Closer gives positive separation and Behind gives negative separation, up to 12 pixels either way at a displayed eye width of 1920. The renderer scales the spacing to the stored eye width and holds it constant across cuts. The apparent distance also depends on screen size and seating position. Select a preview containing dialogue to check the result.
 
@@ -96,7 +96,7 @@ Every slider in Stage settings has an editable number. Click the value to select
 
 Stage settings > Color & scene cuts lists General color adjustments, HDR output and Scene cuts. Switching HDR methods keeps general color adjustments and cut sensitivity unchanged. Save a preset to keep your settings.
 
-Preserve source HDR is the default for 10-bit or higher BT.2020 PQ input on SBS and Top and Bottom layouts. Studio automatically uses x265 HEVC Main 10 in MKV. The CPU encodes the video and the GPU still renders the views. Static mastering display and content light values are retained when present. They describe the source and are not remeasured after grading. The app previews are SDR. The original source is unchanged.
+Preserve source HDR is the default for 10-bit or higher BT.2020 PQ input on standard SBS and Top and Bottom layouts. SBS 180 defaults to SDR. Studio automatically uses x265 HEVC Main 10 in MP4 for SBS 180 and MKV for the other supported HDR layouts. The CPU encodes the video and the GPU still renders the views. Static mastering display and content light values are retained when present. They describe the source and are not remeasured after grading. The app previews are SDR. The original source is unchanged.
 
 Select Convert to SDR under HDR output to use the tone mapping controls and your normal encoder choice. HLG, incompatible HDR inputs accepted by the decoder, anaglyph and dedicated multiview formats use SDR output. Dolby Vision input is unsupported. Dynamic HDR metadata is not preserved. Select Convert to SDR to resume an older tone-mapped PQ checkpoint with the same settings.
 
@@ -136,6 +136,20 @@ Always try a short clip with your intended player.
 
 Multiview formats use dedicated CPU encoders. Audio can use stereo AAC or compatible source tracks. A lower CRF value targets higher quality.
 
+SBS 180
+
+Choose SBS 180 on Convert, then choose 4K (3840 × 1920) or HD (1920 × 960). Adjust stage settings opens Stereo & encoding, where Horizontal field of view sets the width of the original image in the headset. Start at 100°. Lower it for a smaller picture or raise it for a wider one. The range is 65° to 120°.
+
+Stereo Studio projects each eye onto a 180° equirectangular view. The field of view controls the original picture independently of edge treatment.
+
+- Natural fade (default) gently darkens the inside of the frame to black. It adds no new picture area.
+- Blurred extension spreads the colors near the edges into a soft, shared border. It needs no additional AI pass.
+- AI extension uses ProPainter to generate a shared border. It tracks motion in the captured image and blends nearby frames adaptively to reduce shimmer. The filter resets at scene cuts. It uses extra time and scratch space. Generated detail may still move or soften.
+
+Both extensions fade to black. Try a short preview before rendering a long video.
+
+Open the MP4 with a VR player. HD and 4K SBS 180 default to NVENC H.264, BT.709 SDR and Dolby Digital up to 5.1. For an HDR-capable player, select Preserve source HDR under Stage settings → Color & scene cuts → SBS 180 HDR output. This switches compatible HDR10 video to HEVC Main 10. SBS 180 remembers its color output, encoder and audio mode separately from other layouts. Select 180° equirectangular and side by side, left eye first. Each eye is square. The filename ends in _SBS_180 by default. The file carries a stereo marker and does not include camera mesh metadata. If the player shows two curved images, set the projection and layout manually.
+
 Anaglyph Red/Blue and Anaglyph Red/Cyan each support 1080p and 4K H.264 MKV. Play the file in normal 2D mode. Use the red lens on the left and the matching blue or cyan lens on the right. Each view is converted to grayscale before combining the channels. Batch preview shows the combined Anaglyph frame and both unfiltered eye views.
 
 Choose a 4K output to reveal Render quality. Hover over each option to compare detail, background repair and processing time. The app remembers the last choice. Source dimensions do not switch modes. An HD source limits detail. The 1080p profiles keep HD projection.
@@ -156,4 +170,4 @@ Pause waits for a stage boundary. Leave the application open until it reports Pa
 
 LOCAL DATA
 
-The last settings and file locations are stored under %LOCALAPPDATA%\StereoStudioV9. The chosen runtime's stereo_jobs folder stores per-job checkpoints, log files, intermediate data and preview images. Keep the runtime and source available while converting. Protect these folders as you would your videos.
+Each installation folder has its own settings under %LOCALAPPDATA%\StereoStudioV9\profiles. A new folder starts with blank video and preview fields. Reopening the same folder restores its settings and preview. The older shared last.json is ignored and remains untouched. Choose your existing engine folder on System to reuse installed dependencies. The chosen runtime's stereo_jobs folder stores per-job checkpoints, log files, intermediate data and preview images. Keep the runtime and source available while converting. Protect these folders as you would your videos.

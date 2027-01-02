@@ -52,7 +52,8 @@ class OutputFormat:
 
     @property
     def separate(self):
-        return self.container!='mkv'
+        # SBS 180 is one packed stream even though it shares the MP4 container.
+        return self.layout in ('MVC','MV-HEVC','SVAF 2ES')
 
     @property
     def part_suffix(self):
@@ -72,6 +73,10 @@ class OutputFormat:
         return self.layout.startswith('Anaglyph ')
 
     @property
+    def vr180(self):
+        return self.layout=='SBS 180'
+
+    @property
     def stereo_mode(self):
         if self.anaglyph:return None
         return 'top_bottom' if self.stacked else 'left_right'
@@ -80,9 +85,11 @@ class OutputFormat:
     def marker(self):
         return 'ANAGLYPH='+self.layout if self.anaglyph else 'stereo_mode='+self.stereo_mode
 
-    def matches(self,stream):
+    def matches(self,stream,container_metadata=None):
         if (stream.width,stream.height)!=(self.width,self.height):return False
         mode=stream.metadata.get('stereo_mode')
+        if self.vr180 and container_metadata is not None:
+            mode=container_metadata.get('stereo_mode')
         if self.anaglyph:
             return mode in (None,'mono','0') and stream.metadata.get('ANAGLYPH')==self.layout
         return mode==self.stereo_mode
@@ -126,6 +133,8 @@ class OutputFormat:
         return args+['-metadata:s:v:0',self.marker]
 
 FORMATS={'1080p':OutputFormat(1920,1080,'4.1',1,1,2),
+         'HD-vr180':OutputFormat(1920,960,'4.1',1,1,2,'SBS 180','mp4'),
+         '4K-vr180':OutputFormat(3840,1920,'5.1',2,4,4,'SBS 180','mp4'),
          '1080p-full':OutputFormat(3840,1080,'5.1',2,4,4,'Full-SBS'),
          '1080p-tab':OutputFormat(1920,1080,'4.1',1,1,2,'Half Top-and-Bottom'),
          '1080p-full-tab':OutputFormat(1920,2160,'5.1',2,4,4,'Full Top-and-Bottom'),

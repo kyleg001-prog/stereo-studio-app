@@ -26,7 +26,7 @@ def cleanup(root):
     if scratch.resolve()!=root.resolve()/'scratch' or not re.fullmatch('[a-f0-9]{24}',root.name):
         raise RuntimeError('Unrecognized scratch folder.')
     for p in scratch.iterdir():
-        if p.name in ('hair.tmp','hair.npz','hair.done'):
+        if p.name in ('hair.tmp','hair.npz','hair.done','surround.npy'):
             p.unlink()
             continue
         if re.fullmatch(r'(?:(?:rgb|hdr|alpha|holes|gray|avoid|exact|refined|map-\d+|pending)\.npy|found-\d+\.npz|motion\.npz|encoded\.(?:mkv|mvc|264|hevc)|stereo\.jpg|multi\.cfg|coverage\.csv|state\.json)',p.name):
@@ -53,7 +53,9 @@ class Runner:
         elif (fmt.width,fmt.height)==(3840,2160):tag+=' - 4K'
         elif self.cfg.get('resolution','1080p')!='1080p':tag+=' - 1080p'
         self.fmt=fmt
-        self.out=dest/(output_name or (source.stem+' - '+label+' - '+tag+' - '+key[:7]+' '+fmt.layout+'.'+fmt.container))
+        self.ai_edges=fmt.vr180 and settings.get('vr_edge',0)==2
+        layout='SBS_180' if fmt.vr180 else fmt.layout
+        self.out=dest/(output_name or (source.stem+' - '+label+' - '+tag+' - '+key[:7]+' '+layout+'.'+fmt.container))
         self.prefix=''
         self.frame_hint=0
     def update_batch(self,stats):
@@ -69,7 +71,8 @@ class Runner:
         if step not in STAGES:return
         index=STAGES.index(step)
         assisted=step=='recover' and self.cfg.get('hair_assist')
-        frac=1 if finished else fraction_from_log(index,lines,a,b,elapsed,assisted)
+        weight=(.05 if self.canvas.tiled else .35) if step=='paint' and self.ai_edges else 0
+        frac=1 if finished else fraction_from_log(index,lines,a,b,elapsed,assisted,weight)
         if finished:
             measure(self.timings,index,b-a,elapsed)
             save(self.job/'timings.json',self.timings)
@@ -160,6 +163,7 @@ class Runner:
             if not completed:
                 cleanup(root)
                 need=self.canvas.space(b-a)
+                if self.ai_edges:need+=640*384*3*(b-a)
                 if self.cfg.get('v10_depth'):
                     need+=896*504*4*(b-a)
                 if self.cfg.get('preserve_hdr'):

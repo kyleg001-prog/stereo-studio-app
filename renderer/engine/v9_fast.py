@@ -17,6 +17,11 @@ def main(regions=False):
     pp.raft=pp.RAFT_bi(pp.path('raft-things'),'cuda')
     pp.flow=pp.RecurrentFlowCompleteNet(pp.path('recurrent_flow_completion')).cuda().eval().half()
     pp.net=pp.InpaintGenerator(model_path=pp.path('ProPainter')).cuda().eval().half()
+    if OUTPUT.vr180 and CFG.get('vr_edge',0)==2:
+        from vr180 import extend
+        extend(pp,V,cuts,info['aspect'],CANVAS.crop)
+        torch.cuda.empty_cache()
+        print('VR180 READY',flush=True)
     motion=CachedMotion(pp.raft)
     if CANVAS.tiled:
         import native_paint

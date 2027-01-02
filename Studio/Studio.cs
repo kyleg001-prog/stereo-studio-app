@@ -23,7 +23,7 @@ using Forms=System.Windows.Forms;
 
 [assembly: AssemblyTitle("Stereo Studio")]
 [assembly: AssemblyProduct("Stereo Studio")]
-[assembly: AssemblyVersion("0.9.5.0")]
+[assembly: AssemblyVersion("0.9.12.0")]
 
 public class Setting {
  public string key,tip;
@@ -46,8 +46,17 @@ public partial class Studio {
     };
  }
  static string home=AppDomain.CurrentDomain.BaseDirectory;
- static string local=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"StereoStudioV9");
- static string prefs=Path.Combine(local,"last.json");
+ static string ProfileDirectory(string directory){
+    // Keep preferences outside the installation. Never read another copy's
+    // source, output, batch images or engine path from the old shared file.
+    var path=Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar).ToUpperInvariant();
+    using(var hash=System.Security.Cryptography.SHA256.Create()){
+       var id=BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(path)),0,16).Replace("-","");
+       return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"StereoStudioV9","profiles",id);
+    }
+ }
+ static readonly string local=ProfileDirectory(home);
+ static readonly string prefs=Path.Combine(local,"last.json");
  static string bridge=Path.Combine(home,"Studio","bridge.py");
  static string Resource(string s) { using(var f=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream(s)))return f.ReadToEnd(); }
  static JavaScriptSerializer Json(){return new JavaScriptSerializer(){MaxJsonLength=10000000};}
@@ -65,7 +74,8 @@ public partial class Studio {
  string sourceTransfer="";
  bool sourceHdr10;
  bool HdrLayout {get{return SelectedFormat.Packed&&!SelectedFormat.Anaglyph;}}
- bool PreserveHdr {get{return sourceHdr10&&HdrLayout&&vals["hdr_to_sdr"]==0;}}
+ string HdrSetting {get{return SelectedFormat.VR180?"vr_hdr_to_sdr":"hdr_to_sdr";}}
+ bool PreserveHdr {get{return sourceHdr10&&HdrLayout&&vals[HdrSetting]==0;}}
  bool CpuEncoder {get{return SelectedFormat.Packed&&(PreserveHdr||EncoderKey!="nvenc");}}
  ComboBoxItem ExternalItem(){
     return new ComboBoxItem{Content="File  ·  "+Path.GetFileName(subtitleFile),Tag=-2,ToolTip=subtitleFile};
@@ -97,7 +107,7 @@ public partial class Studio {
              int index=Convert.ToInt32(track["index"]);
              string label=Get(track,"label");
              bool allowed=!sub||(bool)track["supported"];
-             box.Items.Add(new ComboBoxItem{Content=label+(allowed?"":" (unsupported)"),Tag=index,IsEnabled=allowed,ToolTip=label});
+             box.Items.Add(new ComboBoxItem{Content=label+(allowed?"":" (unsupported)"),Tag=index,IsEnabled=allowed,ToolTip=label,DataContext=sub?null:track});
           }
           if(box.Items.Count==0)box.Items.Add(new ComboBoxItem{Content=d==null?"Choose a source":"No audio",Tag=0});
           box.SelectedItem=box.Items.Cast<ComboBoxItem>().FirstOrDefault(i=>i.IsEnabled&&(int)i.Tag==(sub?subIndex:audioIndex))??box.Items[0];
@@ -126,6 +136,23 @@ public partial class Studio {
     Menu("SubDepth").IsEnabled=subIndex!=-1;
     if(!initial){message="";Summary();Update();}
  }
+ const string VrDolby="Dolby Digital 5.1";
+ static readonly string[] audioModes={"Auto","Copy selected","Copy all tracks","AAC stereo","Mute"};
+ bool vrMenus;
+ string normalEncoder="nvenc",normalAudio="Auto",vrEncoder="nvenc",vrAudio=VrDolby;
+ void SaveOutputMenus(){
+    string audio=(string)Menu("AudioMode").SelectedItem;
+    if(vrMenus){vrEncoder=EncoderKey;vrAudio=audio;}
+    else{normalEncoder=EncoderKey;normalAudio=audio;}
+ }
+ void LoadOutputMenus(bool vr){
+    vrMenus=vr;
+    var audio=Menu("AudioMode");
+    audio.ItemsSource=vr?new[]{VrDolby}.Concat(audioModes).ToArray():audioModes;
+    string choice=vr?vrAudio:normalAudio;
+    audio.SelectedItem=audio.Items.Contains(choice)?choice:audio.Items[0];
+    Menu("Encoder").SelectedIndex=Math.Max(0,Array.IndexOf(encoderKeys,vr?vrEncoder:normalEncoder));
+ }
  void SetupTracks(){
     B("SubBrowse").Click+=(o,e)=>ChooseSubtitle();
     Menu("Encoder").ItemsSource=new[]{"NVENC · H.264","x264 · H.264","x265 · HEVC"};
@@ -133,7 +160,7 @@ public partial class Studio {
     Menu("Encoder").SelectionChanged+=(o,e)=>{
        message="";Summary();if(stages[stageIndex].step=="encode")StageView(stageIndex);Update();
     };
-    Menu("AudioMode").ItemsSource=new[]{"Auto","Copy selected","Copy all tracks","AAC stereo","Mute"};
+    Menu("AudioMode").ItemsSource=audioModes;
     Menu("AudioMode").SelectedIndex=0;
     var depth=Menu("SubDepth");
     for(int i=-12;i<=12;i++)depth.Items.Add(i==0?"Screen  ·  0":i<0?"Behind  "+i+" px":"Closer  +"+i+" px");
@@ -216,6 +243,7 @@ public partial class Studio {
  string Runtime {get{return F("Runtime").Text;}}
  string Python {get{return Path.Combine(Runtime,"venv","Scripts","python.exe");}}
  static string Label(string name){
+    if(name=="vr_fov")return "Horizontal field of view (°)";
     if(name=="exposure_ev")return "Exposure (EV)";
     if(name=="bt_saturation")return "BT.2390 saturation";
     if(name=="bt_target")return "SDR target peak (nits)";
@@ -231,14 +259,15 @@ public partial class Studio {
     public Profile(string id,string family,string label,int w,int h,int factor){
        key=id;type=family;title=label;width=w;height=h;scale=factor;
     }
-    public string Extension {get{return Packed?".mkv":type=="H.264 MVC"?".m2ts":".mp4";}}
+    public string Extension {get{return Packed&&!VR180?".mkv":type=="H.264 MVC"?".m2ts":".mp4";}}
     public string FileTag {get{
        if(type=="Top and Bottom")return "TAB";
        if(type=="H.264 MVC")return "MVC";
        return type.Replace("Anaglyph ","").Replace("/","-");
     }}
     public bool Anaglyph {get{return type.StartsWith("Anaglyph");}}
-    public bool Packed {get{return type=="SBS"||type=="Top and Bottom"||Anaglyph;}}
+    public bool VR180 {get{return type=="SBS 180";}}
+    public bool Packed {get{return type=="SBS"||type=="Top and Bottom"||Anaglyph||VR180;}}
     public bool Stacked {get{return type=="Top and Bottom";}}
     public bool UHD {get{return key.StartsWith("4K");}}
     public bool Experimental {get{return type=="SVAF 2ES"||type=="MV-HEVC";}}
@@ -254,6 +283,8 @@ public partial class Studio {
     new Profile("1080p","SBS","1080p Half",1920,1080,1),
     new Profile("1080p-full","SBS","1080p Full",3840,1080,2),
     new Profile("4K","SBS","4K Half",3840,2160,2),
+    new Profile("4K-vr180","SBS 180","4K · 1920/eye",3840,1920,2),
+    new Profile("HD-vr180","SBS 180","HD · 960/eye",1920,960,1),
     new Profile("1080p-tab","Top and Bottom","1080p Half",1920,1080,1),
     new Profile("1080p-full-tab","Top and Bottom","1080p Full",1920,2160,2),
     new Profile("4K-tab","Top and Bottom","4K Half",3840,2160,2),
@@ -288,6 +319,7 @@ public partial class Studio {
     string stem=Path.GetFileNameWithoutExtension(source.Trim().Trim('"'));
     string tag="["+format.FileTag+" 3D]";
     if(preview)tag+=" - Preview "+start.Replace(':','-')+" + "+length+"s";
+    if(format.VR180)tag+="_SBS_180";
     return stem+tag+format.Extension;
  }
  string OutputName(){
@@ -319,9 +351,10 @@ public partial class Studio {
     };
     Sizes.SelectionChanged+=(o,e)=>{
        if(Sizes.SelectedItem==null)return;
+       if(vrMenus!=SelectedFormat.VR180){SaveOutputMenus();LoadOutputMenus(SelectedFormat.VR180);}
        RefreshName();
+       if(stageIndex==0)StageView(0);
        if(!initial&&sourceTransfer!=""&&sourceTransfer!="SDR"){
-          if(stageIndex==0)StageView(0);
           Schedule();
        }
        message="";Summary();if(stages[stageIndex].step=="encode")StageView(stageIndex);Update();
@@ -338,6 +371,12 @@ public partial class Studio {
  }
  void Summary(){
     var p=SelectedFormat;
+    var selectedAudio=Menu("AudioTrack").SelectedItem as ComboBoxItem;
+    var track=selectedAudio==null?null:selectedAudio.DataContext as D;
+    string mode=(string)Menu("AudioMode").SelectedItem;
+    string audioPlan=track==null?"":Get(track,mode==VrDolby?"vrDolby":"vrAuto");
+    T("AudioPlan").Text=p.VR180&&(mode=="Auto"||mode==VrDolby)&&!String.IsNullOrEmpty(audioPlan)
+        ? "   ·   "+audioPlan : "";
     Q<StackPanel>("RenderMode").Visibility=p.UHD?Visibility.Visible:Visibility.Collapsed;
     T("PackedSize").Text=p.Geometry;
     T("PackedSize").ToolTip=UseNative&&validVideo&&HdSource?"HD source limits detail. Upscale HD will be faster.":null;
@@ -346,41 +385,52 @@ public partial class Studio {
     Q<StackPanel>("EncoderGroup").Visibility=p.Packed?Visibility.Visible:Visibility.Collapsed;
     Menu("Encoder").Visibility=PreserveHdr?Visibility.Collapsed:Visibility.Visible;
     T("HdrEncoder").Visibility=PreserveHdr?Visibility.Visible:Visibility.Collapsed;
-    T("Quality").Text=PreserveHdr?"HDR10  ·  HEVC Main 10  ·  CRF "+cq+"  ·  "+S(mbps+(p.scale==1?1:4))+" Mbps max  ·  MKV":
-       CpuEncoder?(EncoderKey=="x265"?"HEVC x265":"H.264 x264")+"    ·    CRF "+cq+"    ·    "+S(mbps+(p.scale==1?1:4))+" Mbps max    ·    MKV":
-       p.Packed?"H.264 NVENC    ·    CQ "+cq+"    ·    "+S(mbps)+" Mbps   ·   MKV":
+    string container=p.Extension.Substring(1).ToUpperInvariant();
+    T("Quality").Text=PreserveHdr?"HDR10  ·  HEVC Main 10  ·  CRF "+cq+"  ·  "+S(mbps+(p.scale==1?1:4))+" Mbps max  ·  "+container:
+       CpuEncoder?(EncoderKey=="x265"?"HEVC x265":"H.264 x264")+"    ·    CRF "+cq+"    ·    "+S(mbps+(p.scale==1?1:4))+" Mbps max    ·    "+container:
+       p.Packed?"H.264 NVENC    ·    CQ "+cq+"    ·    "+S(mbps)+" Mbps   ·   "+container:
        (p.type=="MV-HEVC"?"x265   ·   CPU   ·   CRF "+cq+"   ·   MP4":
        "x264   ·   CPU   ·   CRF "+cq+"   ·   "+S(Math.Min(20,(mbps+(p.scale==1?1:4))/2))+" Mbps max/eye   ·   "+(p.type=="H.264 MVC"?"M2TS":"MP4"));
     string note=ProfileError();
     if(p.Anaglyph)note="Red lens on the left, "+(p.type.EndsWith("Blue")?"blue":"cyan")+" on the right. Leave TV 3D mode off.";
-    if(p.Experimental)note="Experimental  ·  "+(note!=""?note:
+    if(p.VR180&&note=="")note=S(vals["vr_fov"])+"° view  ·  "+edgeNames[(int)vals["vr_edge"]]+"  ·  Play as 180° SBS";
+    else if(p.Experimental)note="Experimental  ·  "+(note!=""?note:
         "Try a preview on a compatible player.");
     else if(note=="")note=p.type=="H.264 MVC"?"Blu-ray 3D timing requires 23.976 or 24 fps.":
        p.key=="1080p-full-tab"||p.key=="1080p-full"?"Check this frame shape on your display first.":"";
     T("FormatNote").Text=note;T("FormatNote").Visibility=note==""?Visibility.Collapsed:Visibility.Visible;
     FitPreview(w.ActualHeight>0?w.ActualHeight:w.Height);
  }
- void Defaults(){foreach(var a in stages)foreach(var v in a.settings)vals[v.key]=v.value;SelectProfile("1080p");R("Native").IsChecked=true;Summary();Update();}
+ void Defaults(){foreach(var a in stages)foreach(var v in a.settings)vals[v.key]=v.value;SelectProfile("1080p");vrEncoder="nvenc";vrAudio=VrDolby;R("Native").IsChecked=true;Summary();Update();}
  string peakInfo="Choose an HDR source to see detected peaks.";
  TextBlock peakText;
  void SelectTone(int method){
     vals["tone_method"]=method;
     StageView(0);Schedule();
  }
- void ToneChoice(StackPanel panel,Setting s,string label,string[] names){
+ static readonly string[] edgeNames={"Natural fade","Blurred extension","AI extension"};
+ static readonly string[] edgeHelp={
+    "Fade the original picture to black just inside its edges. Fastest option, with no added scenery.",
+    "Stretch and soften the outer colors into a narrow border, then fade to black. No extra AI pass.",
+    "ProPainter adds scenery at the edges. Motion alignment and adaptive blending reduce shimmer and reset at scene cuts. Adds render time."
+ };
+ void ChoiceRow(StackPanel panel,Setting s,string label,string[] names){
     var menu=new ComboBox{ItemsSource=names,SelectedIndex=(int)vals[s.key],MinWidth=254,ToolTip=s.tip};
+    var hint=s.key=="vr_edge"?new TextBlock{Text=edgeHelp[menu.SelectedIndex],Foreground=Brush("#AFBFD3"),TextWrapping=TextWrapping.Wrap,FontSize=13,Margin=new Thickness(0,0,0,15)}:null;
     System.Windows.Automation.AutomationProperties.SetName(menu,label);
     menu.SelectionChanged+=(o,e)=>{
        if(menu.SelectedIndex<0)return;
        if(s.key=="tone_method"){SelectTone(menu.SelectedIndex);return;}
        vals[s.key]=menu.SelectedIndex;
-       if(s.key=="hdr_to_sdr"){StageView(0);Summary();}
+       if(hint!=null){hint.Text=edgeHelp[menu.SelectedIndex];Summary();Update();return;}
+       if(s.key==HdrSetting){StageView(0);Summary();}
        Schedule();
     };
     var row=new DockPanel{Margin=new Thickness(0,0,0,9)};
     DockPanel.SetDock(menu,Dock.Right);row.Children.Add(menu);
     row.Children.Add(new TextBlock{Text=label,VerticalAlignment=VerticalAlignment.Center,FontWeight=FontWeights.SemiBold,FontSize=15});
     panel.Children.Add(row);
+    if(hint!=null)panel.Children.Add(hint);
  }
  void StageView(int index){
     if(stageIndex!=index)Q<ScrollViewer>("StageScroll").ScrollToTop();
@@ -389,9 +439,16 @@ public partial class Studio {
     StackPanel panel=Q<StackPanel>("SettingsPanel");panel.Children.Clear();
     Stage a=stages[index]; panel.Children.Add(new TextBlock{Text=a.name,Style=(Style)w.FindResource("h")});
     bool fallback=sourceTransfer!=""&&sourceTransfer!="SDR"&&(!sourceHdr10||!HdrLayout);
-    bool showMapping=vals["hdr_to_sdr"]!=0||fallback;
-    foreach(var s in a.settings.OrderBy(v=>v.key=="cut_sensitivity"?3:v.key=="hdr_to_sdr"?1:
+    bool showMapping=vals[HdrSetting]!=0||fallback;
+    foreach(var s in a.settings.OrderBy(v=>v.key=="cut_sensitivity"?3:v.key==HdrSetting?1:
        (v.key=="tone_method"||v.key.StartsWith("rh_")||v.key.StartsWith("bt_"))?2:0)){
+      if(s.key=="vr_edge"){
+         if(!SelectedFormat.VR180)continue;
+         Section(panel,"SBS 180 projection","180° equirectangular  ·  Left eye first");
+         ChoiceRow(panel,s,"Edge treatment",edgeNames);
+         continue;
+      }
+      if(s.key=="vr_fov"&&!SelectedFormat.VR180)continue;
       if(s.key=="v10_depth"||s.key=="hair_assist"){
          var switchKey=s.key;
          panel.Children.Add(new Border{Height=1,Background=Brush("#354559"),Margin=new Thickness(0,2,0,13)});
@@ -404,18 +461,19 @@ public partial class Studio {
          panel.Children.Add(new TextBlock{Text=s.tip,Foreground=Brush("#AFBFD3"),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(19,5,0,8)});
          continue;
       }
-      if(s.key=="hdr_to_sdr"){
-         Section(panel,"HDR output","Only applies to HDR videos");
-         ToneChoice(panel,s,"Color output",new[]{"Preserve source HDR","Convert to SDR"});
+      if(s.key=="hdr_to_sdr"||s.key=="vr_hdr_to_sdr"){
+         if(s.key!=HdrSetting)continue;
+         Section(panel,SelectedFormat.VR180?"SBS 180 HDR output":"HDR output","Only applies to HDR videos");
+         ChoiceRow(panel,s,"Color output",new[]{"Preserve source HDR","Convert to SDR"});
          string hint=fallback?"This source or format requires SDR. The mapping method below will be used.":
             showMapping?"Convert HDR to BT.709 SDR using the mapping method below.":
-            "HDR10 is preserved in SBS and Top and Bottom using HEVC Main 10. The on-screen preview is SDR.";
+            "Preserving HDR10 requires HEVC Main 10 playback. The on-screen preview is SDR.";
          panel.Children.Add(new TextBlock{Text=hint,Foreground=Brush("#B6C6D9"),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,1,0,15)});
          continue;
       }
       if(!showMapping&&(s.key=="tone_method"||s.key.StartsWith("rh_")||s.key.StartsWith("bt_")))continue;
       if(s.key=="tone_method"){
-         ToneChoice(panel,s,"Mapping method",new[]{"Reinhard  ·  Default","Soft knee  ·  Brighter midtones","BT.2390","BT.2446  ·  Method A","BT.2446  ·  Brighter"});
+         ChoiceRow(panel,s,"Mapping method",new[]{"Reinhard  ·  Default","Soft knee  ·  Brighter midtones","BT.2390","BT.2446  ·  Method A","BT.2446  ·  Brighter"});
          continue;
       }
       if(s.key.StartsWith("rh_")){
@@ -427,12 +485,12 @@ public partial class Studio {
       if(s.key=="cut_sensitivity")Section(panel,"Scene cuts","Applies to HDR and SDR videos");
       if(s.key.StartsWith("bt_")&&vals["tone_method"]!=2)continue;
       if(s.key=="bt_source"){
-         ToneChoice(panel,s,"Source peak",new[]{"Auto  ·  Mastering display","Prefer MaxCLL","1,000 nits","4,000 nits","10,000 nits"});
+         ChoiceRow(panel,s,"Source peak",new[]{"Auto  ·  Mastering display","Prefer MaxCLL","1,000 nits","4,000 nits","10,000 nits"});
          peakText=new TextBlock{Text=peakInfo,TextWrapping=TextWrapping.Wrap,Foreground=Brush("#96E8D5"),FontSize=13,Margin=new Thickness(0,0,0,12)};
          panel.Children.Add(peakText);continue;
       }
       if(s.key=="bt_display"){
-         ToneChoice(panel,s,"SDR output curve",new[]{"BT.709  ·  Original","Display 2.4  ·  Brighter shadows"});
+         ChoiceRow(panel,s,"SDR output curve",new[]{"BT.709  ·  Original","Display 2.4  ·  Brighter shadows"});
          continue;
       }
       if(s.key=="target_mbps"&&SelectedFormat.type=="MV-HEVC")continue;
@@ -460,7 +518,7 @@ public partial class Studio {
     ReadCurve(imported,preferences);
     foreach(var a in stages)foreach(var s in a.settings){
        double value;
-       if(imported!=null&&(s.key=="hair_assist"||s.key=="v10_depth"||(a.step=="scan"&&s.key!="cut_sensitivity"))&&!imported.ContainsKey(s.key))imported[s.key]=s.value;
+       if(imported!=null&&(s.key=="vr_edge"||s.key=="vr_fov"||s.key=="hair_assist"||s.key=="v10_depth"||(a.step=="scan"&&s.key!="cut_sensitivity"))&&!imported.ContainsKey(s.key))imported[s.key]=s.value;
        if(imported==null||!imported.TryGetValue(s.key,out value)||double.IsNaN(value)||value<s.minimum||value>s.maximum||Math.Abs((value-s.minimum)/s.step-Math.Round((value-s.minimum)/s.step))>.0001)
           throw new InvalidDataException("Invalid setting: "+s.key);
     }
@@ -517,7 +575,7 @@ public partial class Studio {
           int x=8+964*(i%2),y=4+590*(i/2);
           var label=new FormattedText(names[i],CultureInfo.CurrentCulture,FlowDirection.LeftToRight,new Typeface("Segoe UI Semibold"),26,Brush("#91F2DA"),1.0);
           dc.DrawText(label,new Point(x+5,y+3));
-          dc.DrawImage(images[i],new Rect(x,y+43,956,538));
+          dc.DrawImage(images[i],i>=2&&batchMode=="vr180"?new Rect(x+209,y+43,538,538):new Rect(x,y+43,956,538));
        }
     }
     var frame=new RenderTargetBitmap(1936,1184,96,96,PixelFormats.Pbgra32);
@@ -536,7 +594,7 @@ public partial class Studio {
     int width=stacked?source.PixelWidth:source.PixelWidth/2;
     int height=stacked?source.PixelHeight/2:source.PixelHeight;
     var half=new CroppedBitmap(source,new Int32Rect(right&&!stacked?width:0,right&&stacked?height:0,width,height));
-    if(width*9==height*16)return half;
+    if(batchMode=="vr180"||width*9==height*16)return half;
     return new TransformedBitmap(half,stacked?new ScaleTransform(1,2):new ScaleTransform(2,1));
  }
  void DrawBatch(){
@@ -610,7 +668,12 @@ public partial class Studio {
     d["resolution"]=SelectedFormat.key;
     if(SelectedFormat.UHD)d["native_4k"]=UseNative;
     if(SelectedFormat.UHD&&CanvasMode=="NativeFast")d["native_4k_fast"]=true;
-    if(action=="prefs"){d["canvasMode"]=CanvasMode;d["autoName"]=autoName;}
+    if(action=="prefs"){
+       SaveOutputMenus();
+       d["encoder"]=normalEncoder;d["audio"]=normalAudio;
+       d["vrEncoder"]=vrEncoder;d["vrAudio"]=vrAudio;
+       d["canvasMode"]=CanvasMode;d["autoName"]=autoName;
+    }
     if(action=="render"||action=="checkpoint"||action=="inspect")d["start"]=Offset();
     if(action=="render"||action=="checkpoint"){
        int n=0;
@@ -758,7 +821,7 @@ public partial class Studio {
     if(checking)Set("Checking the render engine","You can select your video while the system check runs.",0);
     else if(!ready)Set("Setup required","Open System to review dependencies and choose a render engine folder.",0);
     else if(message!="")Set(message,error,percent);
-    else if(!validVideo||!folder)Set("Ready to configure",!validVideo?"Choose a source video or drop one onto the window.":"Choose an output folder for the new MKV.",0);
+    else if(!validVideo||!folder)Set("Ready to configure",!validVideo?"Choose a source video or drop one onto the window.":"Choose an output folder for the new video.",0);
     else Set(prev?"Ready to render a preview":"Ready to render the full video","Saved checkpoints will resume automatically with matching settings.",0);
  }
  void Report(D e){
@@ -766,7 +829,7 @@ public partial class Studio {
     if(e.ContainsKey("stage")){
        string key=Get(e,"stage"),prefix=Get(e,"batch");
        Stage a=stages.FirstOrDefault(x=>x.step==key);
-       message=(a!=null?a.name:key=="hair"?"Background-assisted hair mask":key=="mux"?"Joining batches and adding audio":key=="verify"?"Verifying video and stereo markers":key=="sheet"?"Building comparison":"Checking dependencies")+"   ·   "+Path.GetFileName(lastSource);
+       message=(a!=null?a.name:key=="hair"?"Background-assisted hair mask":key=="vr180"?"Extending SBS 180 edges":key=="mux"?"Joining batches and adding audio":key=="verify"?"Verifying video and stereo markers":key=="sheet"?"Building comparison":"Checking dependencies")+"   ·   "+Path.GetFileName(lastSource);
     }
     if(e.ContainsKey("log"))logfile=Get(e,"log");
     if(e.ContainsKey("progress")){
@@ -827,8 +890,9 @@ public partial class Studio {
       autoName=!d.ContainsKey("autoName")||(bool)d["autoName"];
       if(!autoName)F("Label").Text=Get(d,"output_name");
       RefreshName();
-      Menu("Encoder").SelectedIndex=Math.Max(0,Array.IndexOf(encoderKeys,Get(d,"encoder")));
-      if(Menu("AudioMode").Items.Contains(Get(d,"audio")))Menu("AudioMode").SelectedItem=Get(d,"audio");
+      normalEncoder=Get(d,"encoder");normalAudio=Get(d,"audio");
+      vrEncoder=Get(d,"vrEncoder");vrAudio=Get(d,"vrAudio");
+      LoadOutputMenus(SelectedFormat.VR180);
       if(d.ContainsKey("audio_index"))audioIndex=Convert.ToInt32(d["audio_index"]);
       if(d.ContainsKey("subtitle_index"))subIndex=Convert.ToInt32(d["subtitle_index"]);
       if(Get(d,"subtitle_file")!=""){subtitleFile=Get(d,"subtitle_file");subIndex=-2;}
@@ -865,7 +929,8 @@ public partial class Studio {
        button.Checked+=(o,e)=>StageView(k);Q<StackPanel>("StageList").Children.Add(button);
     }
     SetupTracks();BindProfiles();Defaults();StageView(stageIndex);
-    B("Tune").Click+=(o,e)=>Go(1);B("Save").Click+=(o,e)=>Preset(true);B("Load").Click+=(o,e)=>Preset(false);
+    B("Tune").Click+=(o,e)=>Tune();
+    B("Save").Click+=(o,e)=>Preset(true);B("Load").Click+=(o,e)=>Preset(false);
     B("Reset").Click+=(o,e)=>{Defaults();StageView(stageIndex);Schedule();};
     B("Choose").Click+=(o,e)=>FilePick();B("Folder").Click+=(o,e)=>Browse("Dest");B("Engine").Click+=(o,e)=>Browse("Runtime");
     B("Install").Click+=(o,e)=>InstallDependencies();
@@ -901,6 +966,12 @@ public partial class Studio {
     initial=false;
     {w.Loaded+=(o,e)=>{refresh.Start();Check();Schedule();};}
  }
+ void Tune(){
+    Go(1);
+    if(!SelectedFormat.VR180)return;
+    ((RadioButton)Q<StackPanel>("StageList").Children[Array.FindIndex(stages,x=>x.step=="encode")]).IsChecked=true;
+    Q<ScrollViewer>("StageScroll").ScrollToBottom();
+ }
  static bool IsSubtitle(string path){return new[]{".srt",".vtt",".ass",".ssa"}.Contains(Path.GetExtension(path).ToLowerInvariant());}
  void FitPreview(double height){
     double extra=T("FormatNote").Visibility==Visibility.Visible?0:24;
@@ -910,7 +981,16 @@ public partial class Studio {
    try{
      var app=new Application();var studio=new Studio();
      studio.Setup();
-     if(args.Contains("--foreground")){
+     int runtime=Array.IndexOf(args,"--runtime");
+     if(runtime>=0){
+        if(runtime+1>=args.Length||!File.Exists(Path.Combine(args[runtime+1],"venv","Scripts","python.exe")))
+           throw new ArgumentException("Choose a Stereo Studio runtime folder containing the installed Python environment.");
+        studio.F("Runtime").Text=Path.GetFullPath(args[runtime+1]);
+     }
+     if(args.Contains("--vr180")){
+        studio.SelectProfile("4K-vr180");
+        studio.Tune();
+     }else if(args.Contains("--foreground")){
         studio.Go(1);
         ((RadioButton)studio.Q<StackPanel>("StageList").Children[3]).IsChecked=true;
      }else if(args.Contains("--preview"))studio.Go(2);

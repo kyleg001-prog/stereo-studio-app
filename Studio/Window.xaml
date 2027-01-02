@@ -109,7 +109,10 @@
  <StackPanel Grid.Column="2"><TextBlock Style="{StaticResource cap}" Text="LENGTH   ·   SECONDS"/><TextBox Name="Length" Text="10"/></StackPanel></Grid>
  <Grid Margin="0,13,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition Width="158"/></Grid.ColumnDefinitions>
  <StackPanel>
+ <DockPanel>
  <TextBlock Style="{StaticResource cap}" Text="SOURCE AUDIO"/>
+ <TextBlock Name="AudioPlan" Style="{StaticResource cap}" Foreground="#72E7D2" TextTrimming="CharacterEllipsis" ToolTip="Planned SBS 180 audio. Studio tests the selected track before rendering and falls back if needed."/>
+ </DockPanel>
  <ComboBox Name="AudioTrack" FontSize="13" ClipToBounds="True" AutomationProperties.Name="Source audio"/>
  <TextBlock Name="AllAudio" Visibility="Collapsed" Height="37" Padding="0,9,0,0" Foreground="#96E8D5" FontSize="13" TextTrimming="CharacterEllipsis"/>
  <TextBlock Style="{StaticResource cap}" Text="SUBTITLES   ·   BURN IN" Margin="0,13,0,7"/>
@@ -120,7 +123,7 @@
  </StackPanel>
  <StackPanel Grid.Column="2">
  <TextBlock Style="{StaticResource cap}" Text="AUDIO OUTPUT"/>
- <ComboBox Name="AudioMode" FontSize="13" AutomationProperties.Name="Audio output" ToolTip="Copy selected or all source tracks without re-encoding. Auto keeps eligible AAC in MKV and otherwise converts to stereo AAC."/>
+ <ComboBox Name="AudioMode" FontSize="13" AutomationProperties.Name="Audio output" ToolTip="SBS 180 defaults to Dolby Digital up to 5.1. Compatible AC-3 is copied. Fewer channels stay at their original count. Auto also copies compatible AAC and MP3. Copy selected forces passthrough."/>
  <TextBlock Style="{StaticResource cap}" Text="FIXED DEPTH" Margin="0,13,0,7"/>
  <ComboBox Name="SubDepth" FontSize="13" AutomationProperties.Name="Fixed subtitle depth" ToolTip="Fixed separation in pixels at 1920 pixels per eye. Positive is closer. Zero is the screen plane."/>
  </StackPanel></Grid>
@@ -220,7 +223,7 @@
  <TextBlock Text="Rendering" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,7"/>
  <TextBlock TextWrapping="Wrap" LineHeight="22" Foreground="#C4D3E5" Text="Depth Anything 3 estimates scene depth. Robust Video Matting helps refine foreground edges. ProPainter repairs occluded regions. PyTorch and CUDA run the models locally."/>
  <TextBlock Text="Media and encoding" FontSize="18" FontWeight="SemiBold" Margin="0,20,0,7"/>
- <TextBlock TextWrapping="Wrap" LineHeight="22" Foreground="#C4D3E5" Text="FFmpeg and PyAV handle video and audio. Packed MKV exports use NVIDIA NVENC, x264 or x265. Dedicated multiview formats use their own encoders."/>
+ <TextBlock TextWrapping="Wrap" LineHeight="22" Foreground="#C4D3E5" Text="FFmpeg and PyAV handle video and audio. Packed MKV and SBS 180 MP4 exports use NVIDIA NVENC, x264 or x265. Dedicated multiview formats use their own encoders."/>
  </StackPanel></ScrollViewer></Border>
 </Grid>
 <Border Grid.Row="2" Background="#171F2B" BorderBrush="#2D3949" BorderThickness="0,1,0,0" Padding="28,14,28,17" MinHeight="107">
